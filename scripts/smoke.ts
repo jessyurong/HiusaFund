@@ -112,6 +112,28 @@ async function main() {
     const token = decodeURIComponent(cookie.split('=')[1]);
     ok('login succeeds; session cookie is HttpOnly + SameSite=Strict + Path=/');
 
+    // Rotating ADMIN_PASSWORD must update the existing row, not 401 forever.
+    await sql.query('UPDATE users SET password_hash = $1 WHERE lower(email) = lower($2)', [
+      await hash('rotated-pass-1'),
+      'treasurer@hiusa.test',
+    ]);
+    process.env.ADMIN_PASSWORD = 'rotated-pass-1';
+    r = await call('/api/auth/login', {
+      method: 'POST',
+      body: { email: 'treasurer@hiusa.test', password: 'rotated-pass-1' },
+    });
+    assert.equal(r.status, 200, 'rotated ADMIN_PASSWORD logs in (stale row must update)');
+    ok('rotating ADMIN_PASSWORD updates the existing admin row');
+
+    // With ADMIN_* configured, the old temporary admin/admin@123 bootstrap must
+    // no longer be usable.
+    r = await call('/api/auth/login', {
+      method: 'POST',
+      body: { email: 'admin', password: 'admin@123' },
+    });
+    assert.equal(r.status, 401, 'temporary admin/admin@123 disabled once ADMIN_* is configured');
+    ok('temporary admin/admin@123 disabled after ADMIN_EMAIL is configured');
+
     // session token is stored hashed, never in the clear
     const sess = await sql.query('SELECT token_hash FROM sessions ORDER BY created_at DESC');
     assert.ok(sess.rows.length >= 1);

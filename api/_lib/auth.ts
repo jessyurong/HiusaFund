@@ -181,22 +181,77 @@ async function ensureUser(
 }
 
 /**
+ * Keep the env-seeded treasurer account in sync with ADMIN_EMAIL / ADMIN_PASSWORD.
+ *
+ * If the row already exists (for example from an earlier deploy that used a
+ * different password), the stored hash is rotated when it no longer matches.
+ * Without this, changing ADMIN_PASSWORD in Vercel would silently keep logging
+ * people out with the old credential, because the old code only INSERTed when
+ * the email was missing.
+ */
+async function syncEnvAdmin(email: string, password: string, displayName: string): Promise<void> {
+  const { rows } = await pool.query<{ id: string; password_hash: string }>(
+    'SELECT id, password_hash FROM users WHERE lower(email) = lower($1)',
+    [email],
+  );
+
+  if (rows.length === 0) {
+    await pool.query(
+      `INSERT INTO users (email, password_hash, display_name, role) VALUES ($1, $2, $3, 'treasurer')`,
+      [email.toLowerCase(), await hashPassword(password), displayName],
+    );
+    console.log(`[auth] seeded admin account ${email}`);
+    return;
+  }
+
+  if (await passwordMatches(rows[0].password_hash, password)) return;
+
+  await pool.query('UPDATE users SET password_hash = $1, updated_at = now() WHERE id = $2', [
+    await hashPassword(password),
+    rows[0].id,
+  ]);
+  console.log(`[auth] rotated password for admin account ${email} (matched ADMIN_PASSWORD)`);
+}
+
+/**
  * Create the env-seeded admin account on demand (no public sign-up).
  * ADMIN_EMAIL must exist and ADMIN_PASSWORD must be at least 8 characters.
  */
 export async function ensureAdminFromEnv(): Promise<void> {
-  // Default full-admin account (requested). Role "treasurer" is full access.
-  await ensureUser('admin', 'admin@123', 'Admin');
-
   const email = process.env.ADMIN_EMAIL;
   const password = process.env.ADMIN_PASSWORD;
-  if (!email || !password) return;
 
-  if (password.length < 8) {
-    console.error('[auth] ADMIN_PASSWORD must be at least 8 characters — admin not created.');
+  if (email && password && password.length >= 8) {
+    await syncEnvAdmin(email, password, process.env.ADMIN_NAME || 'Treasurer Admin');
+
+    // A previous deploy may have created the temporary bootstrap account with the
+    // publicly known admin/admin@123 password. Once a real ADMIN_EMAIL is set,
+    // disable that leftover so the default credential stops working.
+    if (email.toLowerCase() !== 'admin') {
+      const { rows } = await pool.query<{ id: string; password_hash: string; is_active: boolean }>(
+        "SELECT id, password_hash, is_active FROM users WHERE lower(email) = 'admin'",
+      );
+      if (
+        rows.length > 0 &&
+        rows[0].is_active &&
+        (await passwordMatches(rows[0].password_hash, 'admin@123'))
+      ) {
+        await pool.query('UPDATE users SET is_active = false WHERE id = $1', [rows[0].id]);
+        console.log('[auth] disabled temporary admin/admin@123 account (ADMIN_EMAIL is configured)');
+      }
+    }
+
     return;
   }
 
-  const name = process.env.ADMIN_NAME || 'Treasurer Admin';
-  await ensureUser(email, password, name);
+  if (email && password) {
+    console.error('[auth] ADMIN_PASSWORD must be at least 8 characters.');
+  }
+
+  // No usable ADMIN_* configured: temporary bootstrap account so a fresh deploy
+  // is never locked out. Set ADMIN_EMAIL/ADMIN_PASSWORD in Vercel and redeploy.
+  await ensureUser('admin', 'admin@123', 'Admin');
+  console.warn(
+    '[auth] using temporary admin/admin@123 — set ADMIN_EMAIL/ADMIN_PASSWORD in Vercel and redeploy.',
+  );
 }
