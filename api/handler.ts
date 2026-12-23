@@ -1,28 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 
-import attendanceId from './_routes/attendance/[id]';
-import attendanceIndex from './_routes/attendance/index';
-import auditIndex from './_routes/audit/index';
-import authLogin from './_routes/auth/login';
-import authLogout from './_routes/auth/logout';
-import authMe from './_routes/auth/me';
-import collectiblesIndex from './_routes/collectibles/index';
-import collectiblesPay from './_routes/collectibles/pay';
-import contributionsIndex from './_routes/contributions/index';
-import expensesIndex from './_routes/expenses/index';
-import fundOpening from './_routes/fund/opening';
-import loansId from './_routes/loans/[id]';
-import loansIndex from './_routes/loans/index';
-import membersId from './_routes/members/[id]';
-import membersIndex from './_routes/members/index';
-import patronageIndex from './_routes/patronage/index';
-import paymentsId from './_routes/payments/[id]';
-import paymentsIndex from './_routes/payments/index';
-import reportsExport from './_routes/reports/export';
-import reportsIndex from './_routes/reports/index';
-import reportsMember from './_routes/reports/member';
-import settingsIndex from './_routes/settings/index';
-
 type Handler = (req: VercelRequest, res: VercelResponse) => Promise<void> | void;
 
 function normalizeRoute(value: unknown): string[] {
@@ -69,57 +46,77 @@ function send404(res: VercelResponse) {
   res.end(JSON.stringify({ error: 'Not found.' }));
 }
 
+async function loadHandler(loader: () => Promise<unknown>): Promise<Handler> {
+  const mod = (await loader()) as { default?: Handler; handler?: Handler } | Handler;
+  const candidate =
+    typeof mod === 'function' ? mod : (mod as { default?: Handler }).default ?? (mod as { handler?: Handler }).handler;
+  if (typeof candidate !== 'function') throw new Error('Route module did not export a handler.');
+  return candidate;
+}
+
+// Lazy imports keep module-load failures inside the request error handler so
+// they return a JSON error instead of crashing the whole serverless function.
+const STATIC_ROUTES: Record<string, () => Promise<unknown>> = {
+  'auth/login': () => import('./_routes/auth/login'),
+  'auth/logout': () => import('./_routes/auth/logout'),
+  'auth/me': () => import('./_routes/auth/me'),
+  'members': () => import('./_routes/members/index'),
+  'loans': () => import('./_routes/loans/index'),
+  'payments': () => import('./_routes/payments/index'),
+  'contributions': () => import('./_routes/contributions/index'),
+  'expenses': () => import('./_routes/expenses/index'),
+  'attendance': () => import('./_routes/attendance/index'),
+  'collectibles': () => import('./_routes/collectibles/index'),
+  'collectibles/pay': () => import('./_routes/collectibles/pay'),
+  'patronage': () => import('./_routes/patronage/index'),
+  'fund/opening': () => import('./_routes/fund/opening'),
+  'reports': () => import('./_routes/reports/index'),
+  'reports/export': () => import('./_routes/reports/export'),
+  'reports/member': () => import('./_routes/reports/member'),
+  'audit': () => import('./_routes/audit/index'),
+  'settings': () => import('./_routes/settings/index'),
+};
+
+const DYNAMIC_ROUTES: Record<string, () => Promise<unknown>> = {
+  'members': () => import('./_routes/members/[id]'),
+  'loans': () => import('./_routes/loans/[id]'),
+  'payments': () => import('./_routes/payments/[id]'),
+  'attendance': () => import('./_routes/attendance/[id]'),
+};
+
 // Single serverless entrypoint to stay within Vercel Hobby function limits.
 // Dispatches /api/* requests to the existing route handlers.
 export default async function router(req: VercelRequest, res: VercelResponse): Promise<void> {
-  const parts = routeFromRequest(req);
-  const key = parts.join('/');
+  try {
+    const parts = routeFromRequest(req);
+    const key = parts.join('/');
 
-  // Static routes
-  const staticRoutes: Record<string, Handler> = {
-    'auth/login': authLogin,
-    'auth/logout': authLogout,
-    'auth/me': authMe,
-    'members': membersIndex,
-    'loans': loansIndex,
-    'payments': paymentsIndex,
-    'contributions': contributionsIndex,
-    'expenses': expensesIndex,
-    'attendance': attendanceIndex,
-    'collectibles': collectiblesIndex,
-    'collectibles/pay': collectiblesPay,
-    'patronage': patronageIndex,
-    'fund/opening': fundOpening,
-    'reports': reportsIndex,
-    'reports/export': reportsExport,
-    'reports/member': reportsMember,
-    'audit': auditIndex,
-    'settings': settingsIndex,
-  };
-
-  const direct = staticRoutes[key];
-  if (direct) {
-    await direct(req, res);
-    return;
-  }
-
-  // Dynamic routes: /api/<resource>/:id
-  if (parts.length === 2) {
-    const [resource, id] = parts;
-    const dynamicRoutes: Record<string, Handler> = {
-      'members': membersId,
-      'loans': loansId,
-      'payments': paymentsId,
-      'attendance': attendanceId,
-    };
-    const handler = dynamicRoutes[resource];
-    if (handler) {
-      // Preserve the param name expected by existing handlers (req.query.id)
-      req.query.id = id;
+    const staticLoader = STATIC_ROUTES[key];
+    if (staticLoader) {
+      const handler = await loadHandler(staticLoader);
       await handler(req, res);
       return;
     }
-  }
 
-  send404(res);
+    // Dynamic routes: /api/<resource>/:id
+    if (parts.length === 2) {
+      const [resource, id] = parts;
+      const dynamicLoader = DYNAMIC_ROUTES[resource];
+      if (dynamicLoader) {
+        const handler = await loadHandler(dynamicLoader);
+        // Preserve the param name expected by existing handlers (req.query.id)
+        req.query.id = id;
+        await handler(req, res);
+        return;
+      }
+    }
+
+    send404(res);
+  } catch (err) {
+    console.error('[router] request failed:', err);
+    const message = err instanceof Error ? err.message : String(err);
+    const stack = err instanceof Error ? err.stack : undefined;
+    res.status(500).setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.end(JSON.stringify({ error: `API error: ${message}`, stack }));
+  }
 }
