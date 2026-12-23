@@ -1390,13 +1390,15 @@ textarea {
 }
 
 .quick-actions {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
 .quick-actions .btn {
-  width: 100%;
+  width: auto;
+  padding: 7px 12px;
+  font-size: 13.5px;
 }
 
 .text-red {
