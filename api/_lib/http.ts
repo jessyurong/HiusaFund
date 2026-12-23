@@ -27,7 +27,8 @@ export function handler(fn: ApiHandler) {
         json(res, 500, { error: `Server configuration error: ${message}` });
         return;
       }
-      json(res, 500, { error: 'Server error. Please try again.' });
+      const stack = err instanceof Error ? err.stack : undefined;
+      json(res, 500, { error: `Server error: ${message}`, stack });
     }
   };
 }
