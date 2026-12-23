@@ -26,6 +26,8 @@ import * as patronageModule from '../api/_routes/patronage/index';
 import * as collectiblesModule from '../api/_routes/collectibles/index';
 import * as collectiblePayModule from '../api/_routes/collectibles/pay';
 import * as openingModule from '../api/_routes/fund/opening';
+import * as usersModule from '../api/_routes/users/index';
+import * as userModule from '../api/_routes/users/[id]';
 
 // The API compiles to CommonJS (api/tsconfig.json) while the repo root is
 // "type": "module"; tsx may hand us the CJS namespace instead of the default
@@ -70,6 +72,8 @@ const patronageHandler = toHandler(patronageModule);
 const collectiblesHandler = toHandler(collectiblesModule);
 const collectiblePayHandler = toHandler(collectiblePayModule);
 const openingHandler = toHandler(openingModule);
+const usersHandler = toHandler(usersModule);
+const userHandler = toHandler(userModule);
 
 interface Route {
   method: string;
@@ -187,6 +191,20 @@ const routes: Route[] = [
     pattern: /^\/api\/fund\/opening$/,
     paramNames: [],
     handler: openingHandler,
+  },
+  { method: 'GET', pattern: /^\/api\/users$/, paramNames: [], handler: usersHandler },
+  { method: 'POST', pattern: /^\/api\/users$/, paramNames: [], handler: usersHandler },
+  {
+    method: 'GET',
+    pattern: /^\/api\/users\/([^/]+)$/,
+    paramNames: ['id'],
+    handler: userHandler,
+  },
+  {
+    method: 'PATCH',
+    pattern: /^\/api\/users\/([^/]+)$/,
+    paramNames: ['id'],
+    handler: userHandler,
   },
 ];
 

@@ -3,7 +3,7 @@ import { api, ApiError } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { formatDate } from '../lib/format';
 import { formatCentavos } from '../../api/_shared/money';
-import { canManage, type Loan, type LoanScheduleItem, type Payment, type PaymentReceipt } from '../../api/_shared/domain';
+import { canManageFinances, type Loan, type LoanScheduleItem, type Payment, type PaymentReceipt } from '../../api/_shared/domain';
 import Modal from './Modal';
 import Spinner from './Spinner';
 
@@ -21,7 +21,7 @@ export default function LoanDetailModal({
   onViewReceipt,
 }: Props) {
   const { user } = useAuth();
-  const canWrite = canManage(user?.role);
+  const canWrite = canManageFinances(user?.role);
 
   const [loan, setLoan] = useState<Loan | null>(null);
   const [schedule, setSchedule] = useState<LoanScheduleItem[]>([]);

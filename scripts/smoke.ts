@@ -1769,6 +1769,242 @@ async function main() {
     assert.ok(r.text.includes('CON-0001') && r.text.includes('Maria Santos'));
     ok('member statement CSV includes income category and source');
 
+    // ---------- staff account management (super admin) ----------
+    r = await call('/api/users');
+    assert.equal(r.status, 401, 'users list requires sign-in');
+    r = await call('/api/users', { cookie: auditorCookie });
+    assert.equal(r.status, 403, 'auditor cannot list staff accounts');
+    r = await call('/api/users', {
+      method: 'POST',
+      cookie: auditorCookie,
+      body: { username: 'nope', displayName: 'Nope', role: 'auditor', password: 'nope-pass-1' },
+    });
+    assert.equal(r.status, 403, 'auditor cannot create staff accounts');
+
+    r = await call('/api/users', { cookie });
+    assert.equal(r.status, 200, 'super admin lists staff accounts');
+    assert.ok(r.json.users.some((u: { username: string }) => u.username === 'jessie yurong'));
+    assert.ok(Array.isArray(r.json.users));
+
+    r = await call('/api/users', {
+      method: 'POST',
+      cookie,
+      body: {
+        username: 'secretary',
+        displayName: 'Secretary Test',
+        role: 'secretary',
+        password: 'secretary-pass-1',
+      },
+    });
+    assert.equal(r.status, 201, 'super admin creates secretary account');
+    const secretary = r.json.user;
+    assert.equal(secretary.role, 'secretary');
+    assert.equal(secretary.email, 'secretary@hiusa.local');
+    assert.equal(secretary.isActive, true);
+    const secretaryId = secretary.id;
+
+    r = await call('/api/users', {
+      method: 'POST',
+      cookie,
+      body: {
+        username: 'secretary',
+        displayName: 'Duplicate',
+        role: 'auditor',
+        password: 'secretary-pass-1',
+      },
+    });
+    assert.equal(r.status, 409, 'duplicate username rejected');
+    r = await call('/api/users', {
+      method: 'POST',
+      cookie,
+      body: {
+        username: 'bad-role',
+        displayName: 'Bad Role',
+        role: 'admin',
+        password: 'secretary-pass-1',
+      },
+    });
+    assert.equal(r.status, 400, 'unknown role rejected');
+    r = await call('/api/users', {
+      method: 'POST',
+      cookie,
+      body: {
+        username: 'short-pass',
+        displayName: 'Short Pass',
+        role: 'treasurer',
+        password: 'short',
+      },
+    });
+    assert.equal(r.status, 400, 'short password rejected');
+    ok('super admin creates staff accounts; duplicates, bad roles and short passwords rejected');
+
+    r = await call('/api/auth/login', {
+      method: 'POST',
+      body: { username: 'secretary', password: 'secretary-pass-1' },
+    });
+    assert.equal(r.status, 200, 'secretary signs in');
+    assert.equal(r.json.user.role, 'secretary');
+    let secretaryCookie = (r.headers.get('set-cookie') ?? '').split(';')[0];
+
+    r = await call('/api/users', { cookie: secretaryCookie });
+    assert.equal(r.status, 403, 'secretary cannot list staff accounts');
+    r = await call('/api/users', {
+      method: 'POST',
+      cookie: secretaryCookie,
+      body: { username: 'x', displayName: 'X', role: 'auditor', password: 'password-1' },
+    });
+    assert.equal(r.status, 403, 'secretary cannot create staff accounts');
+
+    r = await call('/api/members', {
+      method: 'POST',
+      cookie: secretaryCookie,
+      body: { fullName: 'Secretary Created Member', phone: '09170001111' },
+    });
+    assert.equal(r.status, 201, 'secretary can create members');
+    const secretaryMemberId = r.json.member.id;
+    r = await call(`/api/members/${secretaryMemberId}`, {
+      method: 'PATCH',
+      cookie: secretaryCookie,
+      body: { notes: 'Updated by secretary' },
+    });
+    assert.equal(r.status, 200, 'secretary can edit members');
+
+    r = await call('/api/attendance', {
+      method: 'POST',
+      cookie: secretaryCookie,
+      body: {
+        meetingDate: addDays(today, 5),
+        title: 'Secretary recorded meeting',
+        records: [{ memberId: secretaryMemberId, status: 'present' }],
+      },
+    });
+    assert.equal(r.status, 201, 'secretary can record attendance');
+    const secretaryMeetingId = r.json.meeting.id;
+    r = await call(`/api/attendance/${secretaryMeetingId}`, {
+      method: 'PATCH',
+      cookie: secretaryCookie,
+      body: { title: 'Secretary edited meeting' },
+    });
+    assert.equal(r.status, 200, 'secretary can edit attendance');
+
+    for (const [path, body] of [
+      ['/api/contributions', { category: 'donation', payerName: 'X', amountPesos: 10, receivedOn: today }],
+      ['/api/expenses', { category: 'Supplies', description: 'X', amountPesos: 10, paidOn: today }],
+      ['/api/settings', { effectiveFrom: today, maxLoanPesos: 10000 }],
+      ['/api/patronage', { memberId: secretaryMemberId, amountPesos: 10, distributedOn: today }],
+    ] as const) {
+      r = await call(path, { method: 'POST', cookie: secretaryCookie, body });
+      assert.equal(r.status, 403, `secretary cannot write ${path}`);
+    }
+    r = await call('/api/reports', { cookie: secretaryCookie });
+    assert.equal(r.status, 200, 'secretary can read reports');
+    r = await call('/api/audit', { cookie: secretaryCookie });
+    assert.equal(r.status, 200, 'secretary can read audit trail');
+    ok('secretary writes members/attendance; blocked from finance writes and user management');
+
+    // Reset password + profile edit + deactivate/reactivate lifecycle.
+    r = await call(`/api/users/${secretaryId}`, {
+      method: 'PATCH',
+      cookie,
+      body: { password: 'secretary-new-1' },
+    });
+    assert.equal(r.status, 200, 'super admin resets password');
+    assert.equal(r.json.passwordReset, true);
+    r = await call('/api/auth/me', { cookie: secretaryCookie });
+    assert.equal(r.status, 401, 'password reset revokes existing sessions');
+    r = await call('/api/auth/login', {
+      method: 'POST',
+      body: { username: 'secretary', password: 'secretary-pass-1' },
+    });
+    assert.equal(r.status, 401, 'old password no longer works');
+    r = await call('/api/auth/login', {
+      method: 'POST',
+      body: { username: 'secretary', password: 'secretary-new-1' },
+    });
+    assert.equal(r.status, 200, 'new password works');
+    secretaryCookie = (r.headers.get('set-cookie') ?? '').split(';')[0];
+
+    r = await call(`/api/users/${secretaryId}`, {
+      method: 'PATCH',
+      cookie,
+      body: {
+        username: 'secretary updated',
+        displayName: 'Secretary Updated',
+        email: 'secretary.updated@hiusa.test',
+        role: 'treasurer',
+      },
+    });
+    assert.equal(r.status, 200, 'super admin edits profile and role');
+    assert.equal(r.json.user.username, 'secretary updated');
+    assert.equal(r.json.user.email, 'secretary.updated@hiusa.test');
+    assert.equal(r.json.user.role, 'treasurer');
+
+    r = await call(`/api/users/${secretaryId}`, {
+      method: 'PATCH',
+      cookie,
+      body: { isActive: false },
+    });
+    assert.equal(r.status, 200, 'super admin deactivates account');
+    assert.equal(r.json.user.isActive, false);
+    r = await call('/api/auth/me', { cookie: secretaryCookie });
+    assert.equal(r.status, 401, 'deactivation revokes existing sessions');
+    r = await call('/api/auth/login', {
+      method: 'POST',
+      body: { username: 'secretary updated', password: 'secretary-new-1' },
+    });
+    assert.equal(r.status, 401, 'deactivated account cannot sign in');
+    r = await call(`/api/users/${secretaryId}`, {
+      method: 'PATCH',
+      cookie,
+      body: { isActive: true },
+    });
+    assert.equal(r.status, 200, 'super admin reactivates account');
+    r = await call('/api/auth/login', {
+      method: 'POST',
+      body: { username: 'secretary updated', password: 'secretary-new-1' },
+    });
+    assert.equal(r.status, 200, 'reactivated account can sign in again');
+    ok('password reset, profile/role edit, deactivate and reactivate work and revoke sessions');
+
+    // Self-protection and audit verification.
+    const adminUser = await sql.query<{ id: string }>(
+      `SELECT id FROM users WHERE lower(username) = lower('jessie yurong')`,
+    );
+    const adminId = adminUser.rows[0].id;
+    r = await call(`/api/users/${adminId}`, {
+      method: 'PATCH',
+      cookie,
+      body: { isActive: false },
+    });
+    assert.equal(r.status, 400, 'cannot deactivate own account');
+    r = await call(`/api/users/${adminId}`, {
+      method: 'PATCH',
+      cookie,
+      body: { role: 'auditor' },
+    });
+    assert.equal(r.status, 400, 'cannot change own super admin role');
+    r = await call('/api/users/not-a-uuid', { cookie });
+    assert.equal(r.status, 404, 'invalid user id returns 404');
+    r = await call('/api/users/00000000-0000-0000-0000-000000000000', { cookie });
+    assert.equal(r.status, 404, 'missing user returns 404');
+
+    r = await call('/api/audit?entityType=user&limit=100', { cookie });
+    assert.equal(r.status, 200);
+    const userAuditActions = r.json.entries.map((e: { action: string }) => e.action);
+    for (const action of [
+      'user.create',
+      'user.update',
+      'user.reset_password',
+      'user.activate',
+      'user.deactivate',
+    ]) {
+      assert.ok(userAuditActions.includes(action), `audit includes ${action}`);
+    }
+    const userAuditText = JSON.stringify(r.json.entries);
+    assert.ok(!userAuditText.includes('$argon2'), 'audit never exposes password hashes');
+    assert.ok(!userAuditText.includes('password_hash'), 'audit never exposes password_hash field');
+    ok('self-protections enforced; staff account audit trail recorded without password data');
+
     // ---------- logout ----------
     r = await call('/api/auth/logout', { method: 'POST', cookie });
     assert.equal(r.status, 200);

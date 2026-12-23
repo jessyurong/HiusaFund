@@ -46,6 +46,11 @@ const ACTION_LABELS: Record<string, string> = {
   'meeting.create': 'Recorded meeting',
   'meeting.update': 'Edited meeting attendance',
   'settings.create': 'Updated settings',
+  'user.create': 'Created staff account',
+  'user.update': 'Edited staff account',
+  'user.reset_password': 'Reset account password',
+  'user.activate': 'Activated staff account',
+  'user.deactivate': 'Deactivated staff account',
 };
 
 export function actionLabel(action: string): string {
@@ -53,10 +58,15 @@ export function actionLabel(action: string): string {
 }
 
 export function actionTone(action: string): string {
-  if (action.endsWith('.create') || action === 'collectible.payment' || action === 'fund.opening') {
+  if (
+    action.endsWith('.create') ||
+    action === 'collectible.payment' ||
+    action === 'fund.opening' ||
+    action === 'user.activate'
+  ) {
     return 'badge-green';
   }
-  if (action.endsWith('.deactivate')) return 'badge-amber';
+  if (action.endsWith('.deactivate') || action === 'user.reset_password') return 'badge-amber';
   if (action === 'auth.login_failed') return 'badge-red';
   if (action.endsWith('.update') || action.endsWith('.reactivate')) return 'badge-blue';
   return 'badge-gray';

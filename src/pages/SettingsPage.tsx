@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { formatDate, formatDateTime } from '../lib/format';
 import { manilaToday } from '../../api/_shared/dates';
 import { formatCentavos } from '../../api/_shared/money';
-import { canManage, type Settings } from '../../api/_shared/domain';
+import { canManageSettings, type Settings } from '../../api/_shared/domain';
 import Spinner from '../components/Spinner';
 
 interface FormState {
@@ -43,7 +43,7 @@ function attendanceRuleText(s: Settings): string {
 
 export default function SettingsPage() {
   const { user } = useAuth();
-  const canWrite = canManage(user?.role);
+  const canWrite = canManageSettings(user?.role);
 
   const [settings, setSettings] = useState<Settings | null>(null);
   const [history, setHistory] = useState<Settings[]>([]);

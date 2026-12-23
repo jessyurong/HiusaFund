@@ -2,10 +2,11 @@ import { useState, type ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { ApiError } from '../lib/api';
-import { canManage, type Role } from '../../api/_shared/domain';
+import { canManageUsers, type Role } from '../../api/_shared/domain';
 
 const ROLE_LABELS: Record<Role, string> = {
   treasurer: 'Treasurer',
+  secretary: 'Secretary',
   auditor: 'Auditor',
   super_admin: 'Super admin',
 };
@@ -23,6 +24,9 @@ const NAV_ITEMS = [
 
 export default function Layout({ children }: { children: ReactNode }) {
   const { user, logout } = useAuth();
+  const navItems = canManageUsers(user?.role)
+    ? [...NAV_ITEMS, { to: '/users', label: 'Users' }]
+    : NAV_ITEMS;
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
 
@@ -55,7 +59,7 @@ export default function Layout({ children }: { children: ReactNode }) {
         </div>
 
         <nav className="topnav" aria-label="Main">
-          {NAV_ITEMS.map((item) => (
+          {navItems.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
@@ -69,7 +73,17 @@ export default function Layout({ children }: { children: ReactNode }) {
 
         <div className="who">
           <span className="who-name">{user?.displayName}</span>
-          <span className={`pill ${canManage(user?.role) ? 'pill-teal' : 'pill-blue'}`}>
+          <span
+            className={`pill ${
+              user?.role === 'super_admin'
+                ? 'pill-teal'
+                : user?.role === 'treasurer'
+                  ? 'pill-green'
+                  : user?.role === 'secretary'
+                    ? 'pill-blue'
+                    : 'pill-gray'
+            }`}
+          >
             {user?.role ? ROLE_LABELS[user.role] : ''}
           </span>
           <button
@@ -102,7 +116,7 @@ export default function Layout({ children }: { children: ReactNode }) {
       </main>
 
       <nav className="bottomnav" aria-label="Main">
-        {NAV_ITEMS.map((item) => (
+        {navItems.map((item) => (
           <NavLink
             key={item.to}
             to={item.to}

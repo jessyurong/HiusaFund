@@ -78,9 +78,9 @@ async function listMembers(req: VercelRequest, res: VercelResponse): Promise<voi
   json(res, 200, { members });
 }
 
-// POST /api/members — treasurer only
+// POST /api/members — treasurer, secretary, or super admin
 async function createMember(req: VercelRequest, res: VercelResponse): Promise<void> {
-  const actor = await requireRole(req, ['treasurer', 'super_admin']);
+  const actor = await requireRole(req, ['treasurer', 'secretary', 'super_admin']);
   const body = readBody(req);
 
   const fullName = requireString(body.fullName, 'Full name', 200);

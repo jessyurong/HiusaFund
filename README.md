@@ -65,8 +65,9 @@ What it does:
    `ensureAdminFromEnv()` on login). Login is username-only; existing accounts
    get their username backfilled from the email local part during migration 0006.
 
-Roles: **treasurer** (read/write), **super_admin** (read/write, full access),
-**auditor** (read only, enforced server-side with 403).
+Roles (enforced server-side with 403): **super_admin** (everything + staff account management),
+**treasurer** (finances, loans, payments, settings, members, attendance), **secretary**
+(members and attendance writes; everything else read-only), **auditor** (read-only).
 
 ### Financial model
 
@@ -205,8 +206,9 @@ collectibles, opening balance).
 2. Import the repo into Vercel (framework: Vite). `vercel.json` is already set.
 3. Set `DATABASE_URL`, `SESSION_SECRET`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`,
    `ADMIN_NAME` (and `ADMIN_EMAIL` if you want a specific email) in the project
-   environment variables. Make sure migration `0006` is applied (`pnpm db:migrate`)
-   before deploying the build that uses username login.
+   environment variables. Make sure all migrations including `0007` are applied
+   (`pnpm db:migrate`) before deploying the build that supports secretary and staff
+   account management.
 4. Deploy. Serverless functions come from `api/` (files/folders starting with
    `_` are ignored by Vercel, which is how `api/_lib/` stays private).
 
@@ -275,8 +277,9 @@ scripts/                 dev runner + smoke test (embedded Postgres + local HTTP
 ## API overview
 
 All endpoints require the `hf_session` cookie except `POST /api/auth/login`.
-Treasurer and super_admin can read/write; auditors are read-only (403
-server-side).
+All roles can read; writes are role-gated server-side (403): secretary can write
+members and attendance, treasurer/super_admin can write finances and settings,
+and only super_admin can manage staff accounts.
 
 | Method & path | Notes |
 | --- | --- |
@@ -284,9 +287,9 @@ server-side).
 | `POST /api/auth/logout` | destroys the session, audited |
 | `GET /api/auth/me` | current user |
 | `GET /api/members` | `?search=&status=&limit=`; includes attendance summary |
-| `POST /api/members` | creates member, assigns `M-0001`-style number, audited |
+| `POST /api/members` | treasurer, secretary, or super_admin; creates member, assigns `M-0001`-style number, audited |
 | `GET /api/members/:id` | member, attendance history + last 20 audit entries |
-| `PATCH /api/members/:id` | edit / deactivate / reactivate, audited with before/after diff |
+| `PATCH /api/members/:id` | treasurer, secretary, or super_admin; edit / deactivate / reactivate, audited with before/after diff |
 | `GET /api/contributions` | `?limit=` — list categorized income + available funds |
 | `POST /api/contributions` | treasurer or super_admin only; category, optional member or payer name, note; Dr CASH / Cr income account |
 | `GET /api/expenses` | `?limit=` — list operating expenses |
@@ -305,12 +308,16 @@ server-side).
 | `POST /api/payments` | treasurer or super_admin only; allocates to oldest installments, updates balances, posts journal |
 | `GET /api/payments/:id` | payment receipt with balance after payment |
 | `GET /api/attendance` | meetings list + eligibility rules |
-| `POST /api/attendance` | treasurer or super_admin only; create a meeting with attendance records |
+| `POST /api/attendance` | treasurer, secretary, or super_admin; create a meeting with attendance records |
 | `GET /api/attendance/:id` | meeting + attendance records + per-member history |
-| `PATCH /api/attendance/:id` | treasurer or super_admin only; edit meeting/attendance, audited |
+| `PATCH /api/attendance/:id` | treasurer, secretary, or super_admin; edit meeting/attendance, audited |
 | `GET /api/settings` | current settings (as of today) + full version history |
 | `POST /api/settings` | treasurer or super_admin only; append a new version, audited |
-| `GET /api/audit` | `?entityType=&entityId=&action=&limit=&offset=`, both roles, newest first |
+| `GET /api/users` | super_admin only — list staff accounts |
+| `POST /api/users` | super_admin only — create staff account (username, displayName, email optional, role, password) |
+| `GET /api/users/:id` | super_admin only — account + recent audit entries |
+| `PATCH /api/users/:id` | super_admin only — edit profile/role, reset password, activate/deactivate, audited |
+| `GET /api/audit` | `?entityType=&entityId=&action=&limit=&offset=`, all roles, newest first |
 | `GET /api/reports` | `?from=&to=` (defaults to this Manila month) — paper-aligned financial statements + aging + overdue list |
 | `GET /api/reports/member` | `?memberId=` — one member's statement: totals, contributions (with category/source), loans, payments |
 | `GET /api/reports/export` | `?type=fund|aging|overdue|member&from=&to=[&memberId=]` — CSV download |

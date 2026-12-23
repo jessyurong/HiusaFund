@@ -75,6 +75,7 @@ const STATIC_ROUTES: Record<string, () => Promise<unknown>> = {
   'reports/member': () => import('./_routes/reports/member'),
   'audit': () => import('./_routes/audit/index'),
   'settings': () => import('./_routes/settings/index'),
+  'users': () => import('./_routes/users/index'),
 };
 
 const DYNAMIC_ROUTES: Record<string, () => Promise<unknown>> = {
@@ -82,6 +83,7 @@ const DYNAMIC_ROUTES: Record<string, () => Promise<unknown>> = {
   'loans': () => import('./_routes/loans/[id]'),
   'payments': () => import('./_routes/payments/[id]'),
   'attendance': () => import('./_routes/attendance/[id]'),
+  'users': () => import('./_routes/users/[id]'),
 };
 
 // Single serverless entrypoint to stay within Vercel Hobby function limits.

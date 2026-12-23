@@ -11,7 +11,7 @@ import {
   type CollectibleCategory,
 } from '../../api/_shared/accounts';
 import {
-  canManage,
+  canManageFinances,
   type Collectible,
   Contribution,
   Expense,
@@ -597,7 +597,7 @@ function CollectiblePayModal({
 
 export default function FinancesPage() {
   const { user } = useAuth();
-  const canWrite = canManage(user?.role);
+  const canWrite = canManageFinances(user?.role);
 
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get('tab');

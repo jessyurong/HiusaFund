@@ -78,7 +78,7 @@ export default function AuditPage() {
               { value: 'fund', label: 'Opening' },
               { value: 'meeting', label: 'Attendance' },
               { value: 'settings', label: 'Settings' },
-              { value: 'user', label: 'Sign-ins' },
+              { value: 'user', label: 'Accounts / sign-ins' },
             ] as const
           ).map((f) => (
             <button

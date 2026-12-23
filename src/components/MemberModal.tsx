@@ -5,7 +5,7 @@ import { manilaToday } from '../../api/_shared/dates';
 import { ATTENDANCE_STATUS_LABELS } from '../../api/_shared/attendance';
 import { actionLabel, actionTone, formatDate, formatDateTime } from '../lib/format';
 import {
-  canManage,
+  canManageMembers,
   type AuditEntry,
   Member,
   MemberAttendanceHistoryItem,
@@ -23,7 +23,7 @@ interface Props {
 
 export default function MemberModal({ mode, member, onClose, onSaved }: Props) {
   const { user } = useAuth();
-  const canWrite = canManage(user?.role) && mode !== 'view';
+  const canWrite = canManageMembers(user?.role) && mode !== 'view';
 
   const [fullName, setFullName] = useState(member?.fullName ?? '');
   const [phone, setPhone] = useState(member?.phone ?? '');

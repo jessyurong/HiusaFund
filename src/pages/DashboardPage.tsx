@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, ApiError } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
-import { canManage } from '../../api/_shared/domain';
+import { canManageFinances } from '../../api/_shared/domain';
 import { formatCentavos } from '../../api/_shared/money';
 import { manilaToday } from '../../api/_shared/dates';
 import type { ReportsResponse } from '../../api/_shared/reports';
@@ -19,7 +19,7 @@ function statCard(label: string, value: string, tone: 'green' | 'red' | 'blue' |
 
 export default function DashboardPage() {
   const { user } = useAuth();
-  const canWrite = canManage(user?.role);
+  const canWrite = canManageFinances(user?.role);
   const [report, setReport] = useState<ReportsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);

@@ -3,11 +3,49 @@
 
 import type { IncomeCategory } from './accounts';
 
-export type Role = 'treasurer' | 'auditor' | 'super_admin';
+export type Role = 'treasurer' | 'secretary' | 'auditor' | 'super_admin';
 
-/** Roles allowed to create or change records (matches API requireRole checks). */
-export function canManage(role: Role | null | undefined): boolean {
+export const ROLE_VALUES: readonly Role[] = [
+  'treasurer',
+  'secretary',
+  'auditor',
+  'super_admin',
+];
+
+export const FINANCE_ROLES: readonly Role[] = ['treasurer', 'super_admin'];
+export const MEMBER_ROLES: readonly Role[] = ['treasurer', 'secretary', 'super_admin'];
+export const ATTENDANCE_ROLES: readonly Role[] = ['treasurer', 'secretary', 'super_admin'];
+export const SETTINGS_ROLES: readonly Role[] = ['treasurer', 'super_admin'];
+export const USER_ADMIN_ROLES: readonly Role[] = ['super_admin'];
+
+/** Roles allowed to write financial records (income, expenses, loans, payments, settings). */
+export function canManageFinances(role: Role | null | undefined): boolean {
   return role === 'treasurer' || role === 'super_admin';
+}
+
+/** Roles allowed to add/edit/deactivate members. */
+export function canManageMembers(role: Role | null | undefined): boolean {
+  return role === 'treasurer' || role === 'secretary' || role === 'super_admin';
+}
+
+/** Roles allowed to record meetings and attendance. */
+export function canManageAttendance(role: Role | null | undefined): boolean {
+  return role === 'treasurer' || role === 'secretary' || role === 'super_admin';
+}
+
+/** Roles allowed to change fund/settings versions. */
+export function canManageSettings(role: Role | null | undefined): boolean {
+  return role === 'treasurer' || role === 'super_admin';
+}
+
+/** Roles allowed to create and manage staff accounts. */
+export function canManageUsers(role: Role | null | undefined): boolean {
+  return role === 'super_admin';
+}
+
+/** Backwards-compatible alias for financial write access. */
+export function canManage(role: Role | null | undefined): boolean {
+  return canManageFinances(role);
 }
 
 export interface User {
