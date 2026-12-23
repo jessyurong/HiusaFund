@@ -27,6 +27,8 @@ What it does:
   every report downloads as CSV for printing and barangay filing
 - **Settings** — append-only, versioned interest rate, penalty rate, grace days,
   max loan and attendance rules; editing never changes existing loans
+- **Installable PWA** — add to home screen on Android/iOS; app shell loads
+  offline while authenticated API data always comes fresh from the server
 - **Audit log** — who did what and when, with before/after diffs, visible to
   both roles
 

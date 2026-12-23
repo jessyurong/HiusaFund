@@ -3,6 +3,7 @@ import { NavLink } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { ApiError } from '../lib/api';
 import { canManageUsers, type Role } from '../../api/_shared/domain';
+import InstallBanner from './InstallBanner';
 
 const ROLE_LABELS: Record<Role, string> = {
   treasurer: 'Treasurer',
@@ -99,6 +100,7 @@ export default function Layout({ children }: { children: ReactNode }) {
       </header>
 
       <main className="main">
+        <InstallBanner />
         {signOutError ? (
           <div className="banner banner-error" role="alert">
             <span>{signOutError}</span>

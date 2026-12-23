@@ -3,6 +3,7 @@ import { Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { ApiError } from '../lib/api';
 import Spinner from '../components/Spinner';
+import InstallBanner from '../components/InstallBanner';
 
 export default function LoginPage() {
   const { user, loading, login } = useAuth();
@@ -90,6 +91,8 @@ export default function LoginPage() {
         <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
           {busy ? 'Signing in…' : 'Sign in'}
         </button>
+
+        <InstallBanner />
       </form>
     </div>
   );
