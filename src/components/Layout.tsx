@@ -47,16 +47,46 @@ type NavItem = {
   end?: boolean;
 };
 
-const NAV_ITEMS: NavItem[] = [
-  { to: '/', label: 'Dashboard', icon: 'dashboard', end: true },
-  { to: '/members', label: 'Members', icon: 'members' },
-  { to: '/loans', label: 'Loans', icon: 'loans' },
-  { to: '/finances', label: 'Finances', icon: 'finances' },
-  { to: '/load-requests', label: 'Load Requests', icon: 'load-requests' },
-  { to: '/attendance', label: 'Attendance', icon: 'attendance' },
-  { to: '/reports', label: 'Reports', icon: 'reports' },
-  { to: '/settings', label: 'Settings', icon: 'settings' },
-  { to: '/audit', label: 'Audit log', icon: 'audit' },
+type NavGroup = {
+  label: string;
+  items: NavItem[];
+};
+
+const NAV_GROUPS: NavGroup[] = [
+  {
+    label: 'Overview',
+    items: [{ to: '/', label: 'Dashboard', icon: 'dashboard', end: true }],
+  },
+  {
+    label: 'Membership',
+    items: [
+      { to: '/members', label: 'Members', icon: 'members' },
+      { to: '/attendance', label: 'Attendance', icon: 'attendance' },
+    ],
+  },
+  {
+    label: 'Finance',
+    items: [
+      { to: '/finances', label: 'Finances', icon: 'finances' },
+      { to: '/loans', label: 'Loans', icon: 'loans' },
+      { to: '/load-requests', label: 'Load Requests', icon: 'load-requests' },
+    ],
+  },
+  {
+    label: 'Reports & oversight',
+    items: [
+      { to: '/reports', label: 'Reports', icon: 'reports' },
+      { to: '/audit', label: 'Audit log', icon: 'audit' },
+    ],
+  },
+  {
+    label: 'Administration',
+    items: [{ to: '/settings', label: 'Settings', icon: 'settings' }],
+  },
+  {
+    label: 'Help',
+    items: [{ to: '/about', label: 'About', icon: 'about' }],
+  },
 ];
 
 function NavIcon({ name }: { name: NavIconName }) {
@@ -173,14 +203,23 @@ export default function Layout({ children }: { children: ReactNode }) {
   const menuButtonRef = useRef<HTMLButtonElement>(null);
 
   const canReviewLoads = canReviewLoadRequests(user?.role);
-  const navItems: NavItem[] = [
-    ...NAV_ITEMS.filter(
-      (item) => item.to !== '/load-requests' || canAccessLoadRequests(user?.role),
-    ),
-    ...(canManageUsers(user?.role)
-      ? [{ to: '/users', label: 'Staff accounts', icon: 'users' as const }]
-      : []),
-  ];
+  const canAccessLoads = canAccessLoadRequests(user?.role);
+  const canManageStaff = canManageUsers(user?.role);
+  const navGroups: NavGroup[] = NAV_GROUPS.map((group) => {
+    if (group.label === 'Finance' && !canAccessLoads) {
+      return { ...group, items: group.items.filter((item) => item.to !== '/load-requests') };
+    }
+    if (group.label === 'Administration' && canManageStaff) {
+      return {
+        ...group,
+        items: [
+          ...group.items,
+          { to: '/users', label: 'Staff accounts', icon: 'users' as const },
+        ],
+      };
+    }
+    return group;
+  }).filter((group) => group.items.length > 0);
 
   useEffect(() => {
     if (!canReviewLoads || !user?.id) {
@@ -300,41 +339,36 @@ export default function Layout({ children }: { children: ReactNode }) {
         </div>
 
         <nav className="sidebar-nav" aria-label="Main">
-          <p className="sidebar-label">Workspace</p>
-          {navItems.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.end}
-              className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}
-              onClick={() => setMenuOpen(false)}
-            >
-              <NavIcon name={item.icon} />
-              <span>{item.label}</span>
-              {item.to === '/load-requests' && canReviewLoads && pendingLoadRequests > 0 ? (
-                <span
-                  className="sidebar-badge"
-                  aria-label={`${pendingLoadRequests} pending load request${
-                    pendingLoadRequests === 1 ? '' : 's'
-                  } awaiting approval`}
-                  title={`${pendingLoadRequests} pending load request${
-                    pendingLoadRequests === 1 ? '' : 's'
-                  } awaiting approval`}
+          {navGroups.map((group) => (
+            <div className="sidebar-group" key={group.label}>
+              <p className="sidebar-label">{group.label}</p>
+              {group.items.map((item) => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.end}
+                  className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}
+                  onClick={() => setMenuOpen(false)}
                 >
-                  {pendingLoadRequests > 99 ? '99+' : pendingLoadRequests}
-                </span>
-              ) : null}
-            </NavLink>
+                  <NavIcon name={item.icon} />
+                  <span>{item.label}</span>
+                  {item.to === '/load-requests' && canReviewLoads && pendingLoadRequests > 0 ? (
+                    <span
+                      className="sidebar-badge"
+                      aria-label={`${pendingLoadRequests} pending load request${
+                        pendingLoadRequests === 1 ? '' : 's'
+                      } awaiting approval`}
+                      title={`${pendingLoadRequests} pending load request${
+                        pendingLoadRequests === 1 ? '' : 's'
+                      } awaiting approval`}
+                    >
+                      {pendingLoadRequests > 99 ? '99+' : pendingLoadRequests}
+                    </span>
+                  ) : null}
+                </NavLink>
+              ))}
+            </div>
           ))}
-          <p className="sidebar-label sidebar-label-secondary">Help</p>
-          <NavLink
-            to="/about"
-            className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}
-            onClick={() => setMenuOpen(false)}
-          >
-            <NavIcon name="about" />
-            <span>About</span>
-          </NavLink>
         </nav>
 
         <div className="sidebar-foot">
