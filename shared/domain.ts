@@ -1,0 +1,327 @@
+// Domain types shared by api/ (server) and src/ (browser).
+// Keep this file free of runtime dependencies — it is imported by both builds.
+
+import type { IncomeCategory } from './accounts';
+
+export type Role = 'treasurer' | 'auditor';
+
+export interface User {
+  id: string;
+  email: string;
+  displayName: string;
+  role: Role;
+  isActive: boolean;
+  lastLoginAt: string | null;
+  createdAt: string;
+}
+
+export type MemberStatus = 'active' | 'inactive';
+
+export type AttendanceStatus = 'present' | 'late' | 'absent' | 'excused';
+
+export interface AttendanceRules {
+  requiredCount: number;
+  windowSize: number;
+  lateCounts: boolean;
+  excusedCounts: boolean;
+}
+
+export interface AttendanceSummary {
+  eligible: boolean;
+  qualifyingCount: number;
+  requiredCount: number;
+  windowSize: number;
+  meetingsConsidered: number;
+  presentCount: number;
+  lateCount: number;
+  absentCount: number;
+  excusedCount: number;
+  lateCounts: boolean;
+  excusedCounts: boolean;
+}
+
+export interface Member {
+  id: string;
+  memberNo: string;
+  fullName: string;
+  phone: string | null;
+  address: string | null;
+  status: MemberStatus;
+  joinedOn: string; // YYYY-MM-DD (Asia/Manila)
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
+  attendance?: AttendanceSummary;
+}
+
+export interface MeetingAttendanceRecord {
+  id?: string;
+  memberId: string;
+  memberNo?: string;
+  memberName?: string;
+  status: AttendanceStatus;
+  note: string | null;
+}
+
+export interface Meeting {
+  id: string;
+  meetingDate: string; // YYYY-MM-DD (Asia/Manila)
+  title: string;
+  notes: string | null;
+  records: MeetingAttendanceRecord[];
+  presentCount: number;
+  lateCount: number;
+  absentCount: number;
+  excusedCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MemberAttendanceHistoryItem {
+  meetingId: string;
+  meetingDate: string;
+  title: string;
+  status: AttendanceStatus | null;
+}
+
+export type PaymentMethod = 'cash' | 'gcash' | 'bank';
+
+export interface Settings {
+  id: string;
+  effectiveFrom: string; // YYYY-MM-DD
+  interestRatePct: number;
+  penaltyRatePct: number;
+  graceDays: number;
+  maxLoanCentavos: number;
+  attendanceRequiredCount: number;
+  attendanceWindowSize: number;
+  countLateAsPresent: boolean;
+  countExcusedAsPresent: boolean;
+  note: string | null;
+  createdBy: string | null;
+  createdAt: string;
+}
+
+export type LoanStatus = 'pending' | 'approved' | 'active' | 'fully_paid' | 'rejected' | 'voided';
+
+export interface Loan {
+  id: string;
+  loanNo: string;
+  memberId: string;
+  memberNo?: string;
+  memberName?: string;
+  principalCentavos: number;
+  purpose: string | null;
+  termMonths: number;
+  settingsId: string;
+  interestRatePct: number;
+  interestCentavos: number;
+  penaltyRatePct?: number;
+  graceDays?: number;
+  maxLoanAtApproval: number;
+  outstandingPrincipalCentavos: number;
+  outstandingInterestCentavos: number;
+  outstandingPenaltyCentavos: number;
+  totalOutstandingCentavos?: number;
+  totalPaidCentavos: number;
+  isOverdue?: boolean;
+  overdueCount?: number;
+  nextDueOn?: string | null;
+  nextDueCentavos?: number;
+  status: LoanStatus;
+  appliedOn: string;
+  issuedOn: string | null;
+  maturityOn: string | null;
+  voidReason: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface LoanScheduleItem {
+  id: string;
+  loanId: string;
+  installmentNo: number;
+  dueOn: string;
+  principalCentavos: number;
+  interestCentavos: number;
+  penaltyCentavos: number;
+  paidPrincipalCentavos: number;
+  paidInterestCentavos: number;
+  paidPenaltyCentavos: number;
+  totalDueCentavos: number;
+  totalPaidCentavos: number;
+  remainingPrincipalCentavos: number;
+  remainingInterestCentavos: number;
+  remainingPenaltyCentavos: number;
+  remainingCentavos: number;
+  status: 'paid' | 'partial' | 'upcoming' | 'overdue';
+  isOverdue: boolean;
+  overdueDays: number;
+  overdueMonths: number;
+  settledAt: string | null;
+}
+
+export interface Payment {
+  id: string;
+  paymentNo: string;
+  loanId: string;
+  loanNo?: string;
+  memberId: string;
+  memberNo?: string;
+  memberName?: string;
+  amountCentavos: number;
+  receivedOn: string;
+  method: PaymentMethod;
+  reference: string | null;
+  allocation: { principal: number; interest: number; penalty: number };
+  journalEntryId: string;
+  receivedBy: string;
+  receivedByName?: string;
+  voidedAt: string | null;
+  voidReason: string | null;
+  createdAt: string;
+}
+
+export interface PaymentReceipt extends Payment {
+  loanNo: string;
+  memberNo: string;
+  memberName: string;
+  receivedByName: string;
+  loanPrincipalCentavos: number;
+  loanInterestCentavos: number;
+  loanTotalPaidAfterCentavos: number;
+  loanRemainingBalanceAfterCentavos: number;
+  loanStatus: LoanStatus;
+}
+
+export interface Contribution {
+  id: string;
+  contributionNo: string;
+  memberId: string | null;
+  memberNo?: string | null;
+  memberName?: string | null;
+  category: IncomeCategory;
+  payerName: string | null;
+  note: string | null;
+  amountCentavos: number;
+  receivedOn: string;
+  method: PaymentMethod;
+  reference: string | null;
+  journalEntryId: string;
+  receivedBy: string;
+  receivedByName?: string;
+  voidedAt: string | null;
+  voidReason: string | null;
+  createdAt: string;
+}
+
+export interface AuditEntry {
+  id: string;
+  actorUserId: string | null;
+  actorLabel: string | null;
+  action: string;
+  entityType: string;
+  entityId: string | null;
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown> | null;
+  ip: string | null;
+  createdAt: string;
+}
+
+export type CollectibleStatus = 'open' | 'partial' | 'paid';
+
+export interface Expense {
+  id: string;
+  expenseNo: string;
+  category: string;
+  description: string;
+  amountCentavos: number;
+  paidOn: string;
+  method: PaymentMethod;
+  payee: string | null;
+  reference: string | null;
+  note: string | null;
+  journalEntryId: string;
+  recordedBy: string;
+  recordedByName?: string;
+  voidedAt: string | null;
+  voidReason: string | null;
+  createdAt: string;
+}
+
+export interface PatronageDistribution {
+  id: string;
+  distributionNo: string;
+  memberId: string;
+  memberNo?: string;
+  memberName?: string;
+  amountCentavos: number;
+  distributedOn: string;
+  method: PaymentMethod;
+  reference: string | null;
+  note: string | null;
+  journalEntryId: string;
+  distributedBy: string;
+  distributedByName?: string;
+  voidedAt: string | null;
+  voidReason: string | null;
+  createdAt: string;
+}
+
+export interface Collectible {
+  id: string;
+  collectibleNo: string;
+  memberId: string;
+  memberNo?: string;
+  memberName?: string;
+  category: IncomeCategory;
+  description: string;
+  amountCentavos: number;
+  paidCentavos: number;
+  balanceCentavos: number;
+  status: CollectibleStatus;
+  chargedOn: string;
+  journalEntryId: string;
+  createdBy: string;
+  createdByName?: string;
+  voidedAt: string | null;
+  voidReason: string | null;
+  createdAt: string;
+}
+
+export interface CollectiblePayment {
+  id: string;
+  paymentNo: string;
+  collectibleId: string;
+  collectibleNo?: string;
+  memberNo?: string;
+  memberName?: string;
+  amountCentavos: number;
+  receivedOn: string;
+  method: PaymentMethod;
+  reference: string | null;
+  journalEntryId: string;
+  receivedBy: string;
+  receivedByName?: string;
+  voidedAt: string | null;
+  voidReason: string | null;
+  createdAt: string;
+}
+
+export interface OpeningBalance {
+  id: string;
+  entryNo: string;
+  occurredOn: string;
+  cashCentavos: number;
+  collectiblesCentavos: number;
+  totalCentavos: number;
+  note: string | null;
+  createdBy: string | null;
+  createdByName?: string | null;
+  createdAt: string;
+}
+
+export interface ApiErrorBody {
+  error: string;
+  details?: string;
+}

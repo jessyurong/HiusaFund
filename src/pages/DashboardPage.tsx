@@ -1,0 +1,216 @@
+import { useEffect, useState } from 'react';
+import { api, ApiError } from '../lib/api';
+import { formatCentavos } from '../../shared/money';
+import { manilaToday } from '../../shared/dates';
+import type { ReportsResponse } from '../../shared/reports';
+import Spinner from '../components/Spinner';
+
+function statCard(label: string, value: string, tone: 'green' | 'red' | 'blue' | 'amber' | 'teal' = 'teal') {
+  return (
+    <div className="stat-card">
+      <span>{label}</span>
+      <strong className={`pill pill-${tone}`}>{value}</strong>
+    </div>
+  );
+}
+
+export default function DashboardPage() {
+  const [report, setReport] = useState<ReportsResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const today = manilaToday();
+  const monthStart = `${today.slice(0, 7)}-01`;
+
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      try {
+        const data = await api<ReportsResponse>(
+          `/api/reports?from=${monthStart}&to=${today}`,
+        );
+        if (!cancelled) {
+          setReport(data);
+          setError(null);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(err instanceof ApiError ? err.message : 'Failed to load dashboard.');
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    load();
+    return () => { cancelled = true; };
+  }, [monthStart, today]);
+
+  if (loading) {
+    return (
+      <div className="page">
+        <div className="page-head">
+          <h1>Dashboard</h1>
+          <p className="page-sub">Loading key figures…</p>
+        </div>
+        <div className="center" style={{ paddingTop: 40 }}>
+          <Spinner label="Loading dashboard" />
+        </div>
+      </div>
+    );
+  }
+
+  if (error || !report) {
+    return (
+      <div className="page">
+        <div className="page-head">
+          <h1>Dashboard</h1>
+        </div>
+        <div className="banner banner-error" role="alert">
+          {error ?? 'Could not load dashboard data.'}
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => window.location.reload()}
+          >
+            Retry
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const st = report.statements;
+  const pos = st.position;
+  const isDeficit = st.netResultAfterDistributionCentavos < 0;
+  const deficitText = isDeficit ? 'Net deficit' : 'Net surplus';
+
+  return (
+    <div className="page">
+      <div className="page-head">
+        <div>
+          <h1>Dashboard</h1>
+          <p className="page-sub">
+            Paper-aligned financial snapshot — period {monthStart} to {today}
+          </p>
+        </div>
+      </div>
+
+      {/* Key stat cards */}
+      <div className="stat-grid" aria-label="Key figures">
+        {statCard('Cash on hand', formatCentavos(pos.cashOnHandCentavos), 'teal')}
+        {statCard('Collectibles / receivables', formatCentavos(pos.collectiblesAndReceivablesCentavos), 'blue')}
+        {statCard('Total assets', formatCentavos(pos.totalAssetsCentavos), 'green')}
+        {statCard('Ending fund balance', formatCentavos(pos.endingFundBalanceCentavos), pos.balanced ? 'green' : 'red')}
+      </div>
+
+      {/* Period results */}
+      <section className="card" aria-labelledby="period-results-heading">
+        <h2 id="period-results-heading">This period ({monthStart} – {today})</h2>
+        <dl className="kv">
+          <div className="kv-row">
+            <dt>Total income</dt>
+            <dd>{formatCentavos(st.income.totalIncomeCentavos)}</dd>
+          </div>
+          <div className="kv-row">
+            <dt>Total expenses</dt>
+            <dd>{formatCentavos(st.expenses.totalCentavos)}</dd>
+          </div>
+          <div className="kv-row">
+            <dt>Surplus before patronage</dt>
+            <dd>{formatCentavos(st.surplusBeforePatronageCentavos)}</dd>
+          </div>
+          <div className="kv-row">
+            <dt>Patronage distributed</dt>
+            <dd>{formatCentavos(st.patronageDistributedCentavos)}</dd>
+          </div>
+          <div className="kv-row" style={{ borderTop: '2px solid var(--line)', paddingTop: 8, marginTop: 4 }}>
+            <dt>{deficitText} after distribution</dt>
+            <dd className={isDeficit ? 'pill pill-red' : 'pill pill-green'}>
+              {formatCentavos(st.netResultAfterDistributionCentavos)}
+            </dd>
+          </div>
+        </dl>
+      </section>
+
+      {/* Capital & position */}
+      <section className="card" aria-labelledby="capital-heading">
+        <h2 id="capital-heading">Capital &amp; position (as of {today})</h2>
+        <dl className="kv">
+          <div className="kv-row">
+            <dt>Beginning capital</dt>
+            <dd>{formatCentavos(pos.beginningCapitalCentavos)}</dd>
+          </div>
+          {pos.capitalAdditionsCentavos !== 0 ? (
+            <div className="kv-row">
+              <dt>Capital additions</dt>
+              <dd>{formatCentavos(pos.capitalAdditionsCentavos)}</dd>
+            </div>
+          ) : null}
+          <div className="kv-row">
+            <dt>{isDeficit ? 'Less: Net deficit' : 'Add: Net surplus'}</dt>
+            <dd>{formatCentavos(pos.netResultCentavos)}</dd>
+          </div>
+          <div className="kv-row" style={{ borderTop: '2px solid var(--line)', paddingTop: 8, marginTop: 4 }}>
+            <dt>Ending fund balance</dt>
+            <dd><strong>{formatCentavos(pos.endingFundBalanceCentavos)}</strong></dd>
+          </div>
+          <div className="kv-row">
+            <dt>Books balanced</dt>
+            <dd>
+              <span className={`pill ${pos.balanced ? 'pill-green' : 'pill-red'}`}>
+                {pos.balanced ? 'YES' : 'NO'}
+              </span>
+            </dd>
+          </div>
+        </dl>
+      </section>
+
+      {/* Quick actions */}
+      <section className="card" aria-labelledby="quick-actions-heading">
+        <h2 id="quick-actions-heading">Quick actions</h2>
+        <div className="btn-row" style={{ flexWrap: 'wrap', gap: 8 }}>
+          <a href="/finances" className="btn btn-primary">Record income</a>
+          <a href="/finances?tab=expenses" className="btn btn-primary">Add expense</a>
+          <a href="/finances?tab=patronage" className="btn btn-primary">Distribute patronage</a>
+          <a href="/finances?tab=collectibles" className="btn btn-primary">Charge collectible</a>
+          <a href="/reports" className="btn btn-ghost">Full financial statements</a>
+          <a href="/members" className="btn btn-ghost">Manage members</a>
+          <a href="/loans" className="btn btn-ghost">Loans &amp; payments</a>
+          <a href="/attendance" className="btn btn-ghost">Attendance</a>
+        </div>
+      </section>
+
+      {/* Top income sources (from period) */}
+      {st.income.lines.some(l => l.amountCentavos > 0) && (
+        <section className="card" aria-labelledby="income-breakdown-heading">
+          <h2 id="income-breakdown-heading">Income breakdown (this period)</h2>
+          <dl className="kv">
+            {st.income.lines
+              .filter(l => l.amountCentavos > 0)
+              .map(line => (
+                <div key={line.account} className="kv-row">
+                  <dt>{line.label}</dt>
+                  <dd>{formatCentavos(line.amountCentavos)}</dd>
+                </div>
+              ))}
+          </dl>
+        </section>
+      )}
+
+      {/* Top expense categories (from period) */}
+      {st.expenses.byCategory.length > 0 && (
+        <section className="card" aria-labelledby="expense-breakdown-heading">
+          <h2 id="expense-breakdown-heading">Expense categories (this period)</h2>
+          <dl className="kv">
+            {st.expenses.byCategory.map(cat => (
+              <div key={cat.category} className="kv-row">
+                <dt>{cat.category}</dt>
+                <dd>{formatCentavos(cat.amountCentavos)}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
+    </div>
+  );
+}
