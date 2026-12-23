@@ -93,7 +93,7 @@ async function listPatronage(req: VercelRequest, res: VercelResponse): Promise<v
 
 // POST /api/patronage — treasurer only. Dr PATRONAGE_DISTRIBUTED / Cr CASH_ON_HAND.
 async function createPatronage(req: VercelRequest, res: VercelResponse): Promise<void> {
-  const actor = await requireRole(req, ['treasurer']);
+  const actor = await requireRole(req, ['treasurer', 'super_admin']);
   const body = readBody(req);
 
   const memberId = typeof body.memberId === 'string' ? body.memberId.trim() : '';

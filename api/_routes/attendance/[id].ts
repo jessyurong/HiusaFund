@@ -37,7 +37,7 @@ async function getMeeting(req: VercelRequest, res: VercelResponse, id: string): 
 
 // PATCH /api/attendance/:id — treasurer only. Edits meeting fields and/or attendance records.
 async function updateMeeting(req: VercelRequest, res: VercelResponse, id: string): Promise<void> {
-  const actor = await requireRole(req, ['treasurer']);
+  const actor = await requireRole(req, ['treasurer', 'super_admin']);
   const body = readBody(req);
 
   const hasMeetingDate = 'meetingDate' in body;

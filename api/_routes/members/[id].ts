@@ -63,7 +63,7 @@ async function getMember(req: VercelRequest, res: VercelResponse, id: string): P
 
 // PATCH /api/members/:id — treasurer only. Edits and deactivation/activation.
 async function updateMember(req: VercelRequest, res: VercelResponse, id: string): Promise<void> {
-  const actor = await requireRole(req, ['treasurer']);
+  const actor = await requireRole(req, ['treasurer', 'super_admin']);
   const body = readBody(req);
 
   const result = await withTransaction(async (tx) => {

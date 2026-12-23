@@ -7,7 +7,7 @@ import Spinner from '../components/Spinner';
 export default function LoginPage() {
   const { user, loading, login } = useAuth();
   const navigate = useNavigate();
-  const [email, setEmail] = useState('');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -20,7 +20,7 @@ export default function LoginPage() {
     setError(null);
     setBusy(true);
     try {
-      await login(email.trim(), password);
+      await login(username.trim(), password);
       navigate('/', { replace: true });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Sign-in failed. Please try again.');
@@ -53,12 +53,12 @@ export default function LoginPage() {
         ) : null}
 
         <label className="field">
-          <span>Email or username</span>
+          <span>Username</span>
           <input
             type="text"
             autoComplete="username"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
             required
             autoFocus
           />

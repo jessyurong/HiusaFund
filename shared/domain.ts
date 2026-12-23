@@ -3,11 +3,12 @@
 
 import type { IncomeCategory } from './accounts';
 
-export type Role = 'treasurer' | 'auditor';
+export type Role = 'treasurer' | 'auditor' | 'super_admin';
 
 export interface User {
   id: string;
   email: string;
+  username: string;
   displayName: string;
   role: Role;
   isActive: boolean;

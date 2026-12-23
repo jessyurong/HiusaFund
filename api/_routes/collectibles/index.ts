@@ -119,7 +119,7 @@ async function listCollectibles(req: VercelRequest, res: VercelResponse): Promis
 
 // POST /api/collectibles — treasurer only. Dr COLLECTIBLES / Cr <income account>.
 async function createCollectible(req: VercelRequest, res: VercelResponse): Promise<void> {
-  const actor = await requireRole(req, ['treasurer']);
+  const actor = await requireRole(req, ['treasurer', 'super_admin']);
   const body = readBody(req);
 
   const memberId = typeof body.memberId === 'string' ? body.memberId.trim() : '';

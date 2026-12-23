@@ -120,7 +120,7 @@ async function listContributions(req: VercelRequest, res: VercelResponse): Promi
 // POST /api/contributions — treasurer only. Records an income receipt
 // (categorised) and posts Dr CASH_ON_HAND / Cr <income account>.
 async function createContribution(req: VercelRequest, res: VercelResponse): Promise<void> {
-  const actor = await requireRole(req, ['treasurer']);
+  const actor = await requireRole(req, ['treasurer', 'super_admin']);
   const body = readBody(req);
 
   const category = requireOneOf(

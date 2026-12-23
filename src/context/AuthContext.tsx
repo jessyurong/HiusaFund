@@ -12,7 +12,7 @@ import type { User } from '../../shared/domain';
 interface AuthContextValue {
   user: User | null;
   loading: boolean;
-  login: (email: string, password: string) => Promise<void>;
+  login: (username: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -39,10 +39,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const login = useCallback(async (email: string, password: string) => {
+  const login = useCallback(async (username: string, password: string) => {
     const data = await api<{ user: User }>('/api/auth/login', {
       method: 'POST',
-      body: { email, password },
+      body: { username, password },
     });
     setUser(data.user);
   }, []);

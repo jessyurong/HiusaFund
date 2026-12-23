@@ -270,7 +270,7 @@ async function listLoans(req: VercelRequest, res: VercelResponse): Promise<void>
 
 // POST /api/loans — treasurer only. Disburses loan, snapshots settings, builds schedule & journal.
 async function createLoan(req: VercelRequest, res: VercelResponse): Promise<void> {
-  const actor = await requireRole(req, ['treasurer']);
+  const actor = await requireRole(req, ['treasurer', 'super_admin']);
   const body = readBody(req);
 
   const memberId = typeof body.memberId === 'string' ? body.memberId.trim() : '';

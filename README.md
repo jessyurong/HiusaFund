@@ -8,7 +8,7 @@ the fund's money came from and went.
 What it does:
 
 - **Secure login** — argon2 password hashes, httpOnly session cookie, no public
-  sign-up (first treasurer is seeded from env vars)
+  sign-up (first super-admin is created from env vars)
 - **Members** — add, edit, deactivate/reactivate, search (name, member no, phone)
 - **Finances** — paper-aligned double-entry ledger with Income (donations,
   monthly dues, fundraising, interest, fees), Operating Expenses, Patronage
@@ -60,11 +60,12 @@ What it does:
 6. **Settings are append-only versions.** A loan snapshots the settings row
    (`settings_id`, interest rate, max loan, attendance rules) at issuance, so
    editing settings never changes existing loans.
-7. **No public sign-up.** The first treasurer is created from `ADMIN_*` env vars
-   (`npm run db:seed` / `ensureAdminFromEnv()` on login).
+7. **No public sign-up.** The first super-admin is created from
+   `ADMIN_USERNAME` / `ADMIN_EMAIL` + `ADMIN_PASSWORD` (`npm run db:seed` /
+   `ensureAdminFromEnv()` on login). Login uses the username.
 
-Roles: **treasurer** (read/write), **auditor** (read only, enforced server-side
-with 403).
+Roles: **treasurer** (read/write), **super_admin** (read/write, full access),
+**auditor** (read only, enforced server-side with 403).
 
 ### Financial model
 
@@ -106,8 +107,9 @@ Environment variables (see `.env.example`):
 | --- | --- |
 | `DATABASE_URL` | Postgres connection string (Neon pooled URL in production) |
 | `SESSION_SECRET` | HMAC key for session tokens — `openssl rand -hex 32` |
-| `ADMIN_EMAIL` | First treasurer's email |
-| `ADMIN_PASSWORD` | Their password (min 8 chars) |
+| `ADMIN_USERNAME` | Super-admin's login name (e.g. `jessie yurong`) |
+| `ADMIN_EMAIL` | Account email; optional — derived from the username if omitted |
+| `ADMIN_PASSWORD` | Password (min 8 chars) — keep this in Vercel env, never the repo |
 | `ADMIN_NAME` | Display name shown in the audit log |
 
 Database:
@@ -173,8 +175,9 @@ No Vercel CLI, Neon account, or local Postgres install is needed for local
 development. `pnpm dev` boots a throwaway embedded Postgres, runs migrations
 and seed, starts the real API handlers on `:3000`, and serves the Vite UI on
 `:5173` (which proxies `/api` to the local API). Default login is printed on
-startup (`treasurer@hiusa.local` / `treasurer-pass-1`, overridable with the
-same `ADMIN_*` env vars).
+startup (username `treasurer` / password `treasurer-pass-1` — the username is
+derived from `ADMIN_EMAIL`, overridable with `ADMIN_USERNAME`; same `ADMIN_*`
+env vars).
 
 In local dev the sample data above is seeded automatically so the app opens
 with members, meetings, income, expenses, patronage, collectibles, opening
@@ -184,7 +187,7 @@ start with an empty organization instead.
 ```bash
 pnpm typecheck    # type-checks src/, api/, and scripts/
 pnpm test         # unit tests: loan math, attendance rules, aging buckets, CSV helpers, accounts, financial statements CSV
-pnpm smoke        # end-to-end: embedded Postgres → migrate → seed → real HTTP calls (64 checks)
+pnpm smoke        # end-to-end: embedded Postgres → migrate → seed → real HTTP calls (66 checks)
 pnpm build        # production UI build (vite build)
 ```
 
@@ -199,8 +202,10 @@ collectibles, opening balance).
 1. Create a Neon database and run `pnpm db:migrate && pnpm db:seed` against it
    locally (point `DATABASE_URL` at Neon first).
 2. Import the repo into Vercel (framework: Vite). `vercel.json` is already set.
-3. Set `DATABASE_URL`, `SESSION_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`,
-   `ADMIN_NAME` in the project environment variables.
+3. Set `DATABASE_URL`, `SESSION_SECRET`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`,
+   `ADMIN_NAME` (and `ADMIN_EMAIL` if you want a specific email) in the project
+   environment variables. Make sure migration `0006` is applied (`pnpm db:migrate`)
+   before deploying the build that uses username login.
 4. Deploy. Serverless functions come from `api/` (files/folders starting with
    `_` are ignored by Vercel, which is how `api/_lib/` stays private).
 
@@ -215,7 +220,7 @@ collectibles, opening balance).
 | `pnpm db:migrate` | Apply pending SQL migrations |
 | `pnpm db:seed` | Seed settings + admin user (idempotent) |
 | `pnpm db:sample` | Add paper-aligned sample data to an empty database (idempotent) |
-| `pnpm smoke` | End-to-end test against a throwaway embedded Postgres (64 checks) |
+| `pnpm smoke` | End-to-end test against a throwaway embedded Postgres (66 checks) |
 
 ## Project layout
 
@@ -269,7 +274,7 @@ scripts/                 dev runner + smoke test (embedded Postgres + local HTTP
 ## API overview
 
 All endpoints require the `hf_session` cookie except `POST /api/auth/login`.
-Both roles can read; writes are treasurer-only (auditors get **403**
+Treasurer and super_admin can read/write; auditors are read-only (403
 server-side).
 
 | Method & path | Notes |
@@ -282,28 +287,28 @@ server-side).
 | `GET /api/members/:id` | member, attendance history + last 20 audit entries |
 | `PATCH /api/members/:id` | edit / deactivate / reactivate, audited with before/after diff |
 | `GET /api/contributions` | `?limit=` — list categorized income + available funds |
-| `POST /api/contributions` | treasurer only; category, optional member or payer name, note; Dr CASH / Cr income account |
+| `POST /api/contributions` | treasurer or super_admin only; category, optional member or payer name, note; Dr CASH / Cr income account |
 | `GET /api/expenses` | `?limit=` — list operating expenses |
-| `POST /api/expenses` | treasurer only; category, description, amount, paid on, method, payee; Dr EXPENSES / Cr CASH |
+| `POST /api/expenses` | treasurer or super_admin only; category, description, amount, paid on, method, payee; Dr EXPENSES / Cr CASH |
 | `GET /api/patronage` | `?limit=` — list patronage distributions |
-| `POST /api/patronage` | treasurer only; member, amount, distributed on, method; Dr PATRONAGE_DISTRIBUTED / Cr CASH |
+| `POST /api/patronage` | treasurer or super_admin only; member, amount, distributed on, method; Dr PATRONAGE_DISTRIBUTED / Cr CASH |
 | `GET /api/collectibles` | `?limit=` — list collectibles with summary (outstanding, count, open) |
-| `POST /api/collectibles` | treasurer only; member, category, description, amount, charged on; Dr COLLECTIBLES / Cr income account |
-| `POST /api/collectibles/pay` | treasurer only; collectibleId, amount, received on, method; Dr CASH / Cr COLLECTIBLES; blocks overpayment |
+| `POST /api/collectibles` | treasurer or super_admin only; member, category, description, amount, charged on; Dr COLLECTIBLES / Cr income account |
+| `POST /api/collectibles/pay` | treasurer or super_admin only; collectibleId, amount, received on, method; Dr CASH / Cr COLLECTIBLES; blocks overpayment |
 | `GET /api/fund/opening` | current opening balance (if any) |
-| `POST /api/fund/opening` | treasurer only; cash, collectibles, date, note; recorded **once** (409 on second attempt) |
+| `POST /api/fund/opening` | treasurer or super_admin only; cash, collectibles, date, note; recorded **once** (409 on second attempt) |
 | `GET /api/loans` | `?status=&search=&memberId=&overdue=1` — live balances + summary |
-| `POST /api/loans` | treasurer only; validates eligibility, max loan, available funds; snapshots settings |
+| `POST /api/loans` | treasurer or super_admin only; validates eligibility, max loan, available funds; snapshots settings |
 | `GET /api/loans/:id` | loan + evaluated schedule + payments + recent audit |
 | `GET /api/payments` | `?loanId=` — list payments |
-| `POST /api/payments` | treasurer only; allocates to oldest installments, updates balances, posts journal |
+| `POST /api/payments` | treasurer or super_admin only; allocates to oldest installments, updates balances, posts journal |
 | `GET /api/payments/:id` | payment receipt with balance after payment |
 | `GET /api/attendance` | meetings list + eligibility rules |
-| `POST /api/attendance` | treasurer only; create a meeting with attendance records |
+| `POST /api/attendance` | treasurer or super_admin only; create a meeting with attendance records |
 | `GET /api/attendance/:id` | meeting + attendance records + per-member history |
-| `PATCH /api/attendance/:id` | treasurer only; edit meeting/attendance, audited |
+| `PATCH /api/attendance/:id` | treasurer or super_admin only; edit meeting/attendance, audited |
 | `GET /api/settings` | current settings (as of today) + full version history |
-| `POST /api/settings` | treasurer only; append a new version, audited |
+| `POST /api/settings` | treasurer or super_admin only; append a new version, audited |
 | `GET /api/audit` | `?entityType=&entityId=&action=&limit=&offset=`, both roles, newest first |
 | `GET /api/reports` | `?from=&to=` (defaults to this Manila month) — paper-aligned financial statements + aging + overdue list |
 | `GET /api/reports/member` | `?memberId=` — one member's statement: totals, contributions (with category/source), loans, payments |

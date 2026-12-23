@@ -32,6 +32,7 @@ async function main() {
   process.env.SESSION_SECRET = 'test-secret-0123456789abcdef';
   process.env.ADMIN_EMAIL = 'treasurer@hiusa.test';
   process.env.ADMIN_PASSWORD = 'treasurer-pass-1';
+  process.env.ADMIN_USERNAME = 'jessie yurong';
   process.env.ADMIN_NAME = 'Treasurer Test';
   delete process.env.VERCEL; // local http → no Secure flag expected
 
@@ -81,14 +82,14 @@ async function main() {
     // ---------- auth ----------
     let r = await call('/api/auth/login', {
       method: 'POST',
-      body: { email: 'treasurer@hiusa.test', password: '' },
+      body: { username: 'jessie yurong', password: '' },
     });
     assert.equal(r.status, 400, 'empty password → 400');
     ok('login rejects empty password (400)');
 
     r = await call('/api/auth/login', {
       method: 'POST',
-      body: { email: 'treasurer@hiusa.test', password: 'wrong-password' },
+      body: { username: 'jessie yurong', password: 'wrong-password' },
     });
     assert.equal(r.status, 401, 'wrong password → 401');
     const failed = await sql.query(
@@ -99,10 +100,11 @@ async function main() {
 
     r = await call('/api/auth/login', {
       method: 'POST',
-      body: { email: 'treasurer@hiusa.test', password: 'treasurer-pass-1' },
+      body: { username: 'jessie yurong', password: 'treasurer-pass-1' },
     });
     assert.equal(r.status, 200, 'good password → 200');
-    assert.equal(r.json.user.role, 'treasurer');
+    assert.equal(r.json.user.role, 'super_admin');
+    assert.equal(r.json.user.username, 'jessie yurong');
     assert.ok(Number.isFinite(Date.parse(r.json.user.createdAt)), 'login returns valid createdAt');
     const setCookie = r.headers.get('set-cookie') ?? '';
     assert.ok(setCookie.includes('HttpOnly'), 'cookie is HttpOnly');
@@ -120,7 +122,7 @@ async function main() {
     process.env.ADMIN_PASSWORD = 'rotated-pass-1';
     r = await call('/api/auth/login', {
       method: 'POST',
-      body: { email: 'treasurer@hiusa.test', password: 'rotated-pass-1' },
+      body: { username: 'jessie yurong', password: 'rotated-pass-1' },
     });
     assert.equal(r.status, 200, 'rotated ADMIN_PASSWORD logs in (stale row must update)');
     ok('rotating ADMIN_PASSWORD updates the existing admin row');
@@ -132,7 +134,7 @@ async function main() {
       body: { email: 'admin', password: 'admin@123' },
     });
     assert.equal(r.status, 401, 'temporary admin/admin@123 disabled once ADMIN_* is configured');
-    ok('temporary admin/admin@123 disabled after ADMIN_EMAIL is configured');
+    ok('temporary admin/admin@123 disabled after ADMIN_USERNAME/ADMIN_EMAIL is configured');
 
     // session token is stored hashed, never in the clear
     const sess = await sql.query('SELECT token_hash FROM sessions ORDER BY created_at DESC');
@@ -144,7 +146,8 @@ async function main() {
     r = await call('/api/auth/me', { cookie });
     assert.equal(r.status, 200);
     assert.equal(r.json.user.email, 'treasurer@hiusa.test');
-    ok('GET /api/auth/me returns the signed-in user');
+    assert.equal(r.json.user.username, 'jessie yurong');
+    ok('GET /api/auth/me returns the signed-in user with username');
 
     r = await call('/api/auth/me');
     assert.equal(r.status, 401, 'me without cookie → 401');
@@ -264,13 +267,13 @@ async function main() {
     // ---------- auditor (read-only) ----------
     const auditorHash = await hash('auditor-pass-1');
     await sql.query(
-      `INSERT INTO users (email, password_hash, display_name, role)
-       VALUES ($1, $2, 'Auditor Test', 'auditor')`,
+      `INSERT INTO users (email, password_hash, display_name, username, role)
+       VALUES ($1, $2, 'Auditor Test', 'auditor', 'auditor')`,
       ['auditor@hiusa.test', auditorHash],
     );
     r = await call('/api/auth/login', {
       method: 'POST',
-      body: { email: 'auditor@hiusa.test', password: 'auditor-pass-1' },
+      body: { username: 'auditor', password: 'auditor-pass-1' },
     });
     assert.equal(r.status, 200);
     assert.equal(r.json.user.role, 'auditor');

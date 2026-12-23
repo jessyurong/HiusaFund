@@ -112,7 +112,7 @@ export default handler(async (req: VercelRequest, res: VercelResponse) => {
 // POST /api/fund/opening — treasurer only. Records the fund's opening
 // balance once: Dr CASH_ON_HAND / Dr COLLECTIBLES / Cr BEGINNING_CAPITAL.
 async function recordOpening(req: VercelRequest, res: VercelResponse): Promise<void> {
-  const actor = await requireRole(req, ['treasurer']);
+  const actor = await requireRole(req, ['treasurer', 'super_admin']);
   const body = readBody(req);
 
   const cashCentavos = parseNonNegativePesos(body.cashPesos ?? body.cash, 'Opening cash');

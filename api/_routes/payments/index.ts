@@ -151,7 +151,7 @@ async function listPayments(req: VercelRequest, res: VercelResponse): Promise<vo
 
 // POST /api/payments — treasurer only. Partial allowed, blocks overpayment & duplicates.
 async function createPayment(req: VercelRequest, res: VercelResponse): Promise<void> {
-  const actor = await requireRole(req, ['treasurer']);
+  const actor = await requireRole(req, ['treasurer', 'super_admin']);
   const body = readBody(req);
 
   const loanId = typeof body.loanId === 'string' ? body.loanId.trim() : '';

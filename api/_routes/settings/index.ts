@@ -48,7 +48,7 @@ async function getSettings(req: VercelRequest, res: VercelResponse): Promise<voi
 
 // POST /api/settings — treasurer only. Saves a new append-only settings version.
 async function createSettings(req: VercelRequest, res: VercelResponse): Promise<void> {
-  const actor = await requireRole(req, ['treasurer']);
+  const actor = await requireRole(req, ['treasurer', 'super_admin']);
   const body = readBody(req);
 
   const effectiveFrom = requireDate(body.effectiveFrom, 'Effective date', manilaToday());

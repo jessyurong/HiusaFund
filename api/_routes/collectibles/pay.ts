@@ -61,7 +61,7 @@ function paymentStatus(amountCentavos: number, paidCentavos: number): Collectibl
 // collectible: Dr CASH_ON_HAND / Cr COLLECTIBLES. Blocks overpayment.
 export default handler(async (req: VercelRequest, res: VercelResponse) => {
   requireMethod(req, 'POST');
-  const actor = await requireRole(req, ['treasurer']);
+  const actor = await requireRole(req, ['treasurer', 'super_admin']);
   const body = readBody(req);
 
   const collectibleId = typeof body.collectibleId === 'string' ? body.collectibleId.trim() : '';

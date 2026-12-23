@@ -17,6 +17,7 @@ import type { User } from '../../../shared/domain';
 interface Row {
   id: string;
   email: string;
+  username: string;
   password_hash: string;
   display_name: string;
   role: User['role'];
@@ -28,7 +29,7 @@ export default handler(async (req: VercelRequest, res: VercelResponse) => {
   requireMethod(req, 'POST');
 
   const body = readBody(req);
-  const identifier = requireLoginIdentifier(body.email);
+  const identifier = requireLoginIdentifier(body.username ?? body.email);
   const password = typeof body.password === 'string' ? body.password : '';
   if (!password) throw badRequest('Password is required.');
   if (password.length > 200) throw badRequest('Password is too long.');
@@ -41,8 +42,11 @@ export default handler(async (req: VercelRequest, res: VercelResponse) => {
   await ensureAdminFromEnv();
 
   const { rows } = await pool.query<Row>(
-    `SELECT id, email, password_hash, display_name, role, is_active, created_at
-       FROM users WHERE lower(email) = lower($1)`,
+    `SELECT id, email, username, password_hash, display_name, role, is_active, created_at
+       FROM users
+      WHERE lower(username) = lower($1) OR lower(email) = lower($1)
+      ORDER BY (lower(username) = lower($1)) DESC
+      LIMIT 1`,
     [identifier],
   );
   const row = rows[0];
@@ -57,7 +61,7 @@ export default handler(async (req: VercelRequest, res: VercelResponse) => {
         action: 'auth.login_failed',
         entityType: 'user',
         entityId: row?.id ?? null,
-        after: { email: identifier },
+        after: { identifier: identifier },
         ip: clientIp(req),
       },
     );
@@ -71,6 +75,7 @@ export default handler(async (req: VercelRequest, res: VercelResponse) => {
   const user: User = {
     id: row.id,
     email: row.email,
+    username: row.username,
     displayName: row.display_name,
     role: row.role,
     isActive: row.is_active,

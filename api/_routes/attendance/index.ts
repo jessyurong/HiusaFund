@@ -50,7 +50,7 @@ async function getAttendanceOverview(req: VercelRequest, res: VercelResponse): P
 
 // POST /api/attendance — treasurer only. Creates a meeting and optional attendance records.
 async function createMeeting(req: VercelRequest, res: VercelResponse): Promise<void> {
-  const actor = await requireRole(req, ['treasurer']);
+  const actor = await requireRole(req, ['treasurer', 'super_admin']);
   const body = readBody(req);
 
   const meetingDate = requireDate(body.meetingDate, 'Meeting date', manilaToday());

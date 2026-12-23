@@ -91,7 +91,7 @@ async function listExpenses(req: VercelRequest, res: VercelResponse): Promise<vo
 
 // POST /api/expenses — treasurer only. Dr EXPENSES / Cr CASH_ON_HAND.
 async function createExpense(req: VercelRequest, res: VercelResponse): Promise<void> {
-  const actor = await requireRole(req, ['treasurer']);
+  const actor = await requireRole(req, ['treasurer', 'super_admin']);
   const body = readBody(req);
 
   const category = requireString(body.category, 'Category', 80);
