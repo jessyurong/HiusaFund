@@ -1,7 +1,7 @@
 import type { Queryable } from './db';
 import { nextNo } from './codes';
-import { isBalancedJournal, type JournalLineInput } from '../../shared/finance';
-import type { Settings } from '../../shared/domain';
+import { isBalancedJournal, type JournalLineInput } from '../_shared/finance';
+import type { Settings } from '../_shared/domain';
 
 export interface SettingsRow {
   id: string;

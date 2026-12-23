@@ -1,6 +1,6 @@
 import { formatDate, formatDateTime } from '../lib/format';
-import { formatCentavos } from '../../shared/money';
-import type { PaymentReceipt } from '../../shared/domain';
+import { formatCentavos } from '../../api/_shared/money';
+import type { PaymentReceipt } from '../../api/_shared/domain';
 import Modal from './Modal';
 
 interface Props {

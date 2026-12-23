@@ -6,8 +6,8 @@ import {
   attendanceRulesFromSettings,
   evaluateAttendanceForMember,
   statusCountsTowardAttendance,
-} from '../shared/attendance';
-import type { AttendanceRules, AttendanceStatus } from '../shared/domain';
+} from '../api/_shared/attendance';
+import type { AttendanceRules, AttendanceStatus } from '../api/_shared/domain';
 
 const meetings = [
   { id: '00000000-0000-0000-0000-000000000001', meetingDate: '2026-01-10' },

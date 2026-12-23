@@ -8,7 +8,7 @@ import {
   evaluateAttendanceForMember,
   type AttendanceMeetingRef,
   type AttendanceRecordRef,
-} from '../../shared/attendance';
+} from '../_shared/attendance';
 import type {
   AttendanceRules,
   AttendanceStatus,
@@ -16,7 +16,7 @@ import type {
   Meeting,
   MeetingAttendanceRecord,
   MemberAttendanceHistoryItem,
-} from '../../shared/domain';
+} from '../_shared/domain';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

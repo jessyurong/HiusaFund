@@ -2,7 +2,7 @@ import { config } from 'dotenv';
 import { pathToFileURL } from 'node:url';
 import pg from 'pg';
 import { hash } from '@node-rs/argon2';
-import { resolveAdminConfig } from '../shared/admin';
+import { resolveAdminConfig } from '../api/_shared/admin';
 
 config();
 

@@ -1,4 +1,4 @@
-import type { AuditEntry, Member } from '../../shared/domain';
+import type { AuditEntry, Member } from '../_shared/domain';
 
 export interface MemberRow {
   id: string;

@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { ApiError } from '../lib/api';
-import { canManage, type Role } from '../../shared/domain';
+import { canManage, type Role } from '../../api/_shared/domain';
 
 const ROLE_LABELS: Record<Role, string> = {
   treasurer: 'Treasurer',

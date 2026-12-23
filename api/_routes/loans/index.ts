@@ -20,16 +20,16 @@ import {
   requireIntegerInRange,
 } from '../../_lib/validate';
 import { getMemberAttendanceSummary } from '../../_lib/attendance';
-import { manilaToday } from '../../../shared/dates';
+import { manilaToday } from '../../_shared/dates';
 import {
   buildInstallmentSchedule,
   checkLoanEligibility,
   computeFlatInterestCentavos,
   computeLoanBalances,
   type InstallmentState,
-} from '../../../shared/finance';
-import { formatCentavos } from '../../../shared/money';
-import type { Loan } from '../../../shared/domain';
+} from '../../_shared/finance';
+import { formatCentavos } from '../../_shared/money';
+import type { Loan } from '../../_shared/domain';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

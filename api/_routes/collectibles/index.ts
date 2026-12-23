@@ -13,15 +13,15 @@ import {
   requireOneOf,
   requireString,
 } from '../../_lib/validate';
-import { manilaToday } from '../../../shared/dates';
+import { manilaToday } from '../../_shared/dates';
 import {
   COLLECTIBLE_CATEGORY_ACCOUNTS,
   COLLECTIBLE_CATEGORY_VALUES,
   incomeCategoryLabel,
   type CollectibleCategory,
   type IncomeCategory,
-} from '../../../shared/accounts';
-import type { Collectible, CollectibleStatus } from '../../../shared/domain';
+} from '../../_shared/accounts';
+import type { Collectible, CollectibleStatus } from '../../_shared/domain';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

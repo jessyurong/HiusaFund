@@ -12,7 +12,7 @@ import { badRequest, unauthorized } from '../../_lib/errors';
 import { clientIp, handler, json, readBody, requireMethod } from '../../_lib/http';
 import { rateLimit, rateLimitReset } from '../../_lib/ratelimit';
 import { requireLoginIdentifier } from '../../_lib/validate';
-import type { User } from '../../../shared/domain';
+import type { User } from '../../_shared/domain';
 
 interface Row {
   id: string;

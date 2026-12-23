@@ -1,4 +1,4 @@
-import type { AttendanceStatus, AttendanceSummary } from '../../shared/domain';
+import type { AttendanceStatus, AttendanceSummary } from '../../api/_shared/domain';
 
 export function attendanceStatusClass(status: AttendanceStatus | null): string {
   if (status === 'present') return 'pill-green';

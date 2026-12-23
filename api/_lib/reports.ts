@@ -5,18 +5,18 @@
 import type { Queryable } from './db';
 import { badRequest } from './errors';
 import { requireDate } from './validate';
-import { manilaToday } from '../../shared/dates';
+import { manilaToday } from '../_shared/dates';
 import {
   computeLoanBalances,
   evaluateSchedule,
   type InstallmentState,
-} from '../../shared/finance';
+} from '../_shared/finance';
 import {
   ACCOUNT_LABELS,
   CHART_OF_ACCOUNTS,
   INCOME_ACCOUNTS,
   type AccountSection,
-} from '../../shared/accounts';
+} from '../_shared/accounts';
 import {
   computeAgingBuckets,
   emptyAgingBuckets,
@@ -37,13 +37,13 @@ import {
   type StatementPayment,
   type TrialBalance,
   type TrialBalanceRow,
-} from '../../shared/reports';
+} from '../_shared/reports';
 import type {
   Contribution,
   LoanStatus,
   MemberStatus,
   PaymentMethod,
-} from '../../shared/domain';
+} from '../_shared/domain';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

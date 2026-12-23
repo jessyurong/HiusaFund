@@ -13,8 +13,8 @@ import {
   requireDate,
   requireOneOf,
 } from '../../_lib/validate';
-import { manilaToday } from '../../../shared/dates';
-import type { PatronageDistribution, PaymentMethod } from '../../../shared/domain';
+import { manilaToday } from '../../_shared/dates';
+import type { PatronageDistribution, PaymentMethod } from '../../_shared/domain';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const VALID_METHODS = ['cash', 'gcash', 'bank'] as const;

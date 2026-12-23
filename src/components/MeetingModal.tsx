@@ -1,8 +1,8 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../lib/api';
-import { manilaToday } from '../../shared/dates';
-import { ATTENDANCE_STATUSES, ATTENDANCE_STATUS_LABELS } from '../../shared/attendance';
-import type { AttendanceStatus, Meeting, Member } from '../../shared/domain';
+import { manilaToday } from '../../api/_shared/dates';
+import { ATTENDANCE_STATUSES, ATTENDANCE_STATUS_LABELS } from '../../api/_shared/attendance';
+import type { AttendanceStatus, Meeting, Member } from '../../api/_shared/domain';
 import Modal from './Modal';
 
 interface Props {

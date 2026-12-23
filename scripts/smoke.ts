@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import pg from 'pg';
 import { hash } from '@node-rs/argon2';
-import { addDays, addMonths } from '../shared/dates';
+import { addDays, addMonths } from '../api/_shared/dates';
 import { startLocalDb } from './local-db';
 
 interface CallResult {

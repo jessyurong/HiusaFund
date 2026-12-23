@@ -1,9 +1,9 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../lib/api';
-import { manilaToday } from '../../shared/dates';
-import { formatCentavos } from '../../shared/money';
-import { INCOME_CATEGORIES, type IncomeCategory } from '../../shared/accounts';
-import type { Contribution, Member, PaymentMethod } from '../../shared/domain';
+import { manilaToday } from '../../api/_shared/dates';
+import { formatCentavos } from '../../api/_shared/money';
+import { INCOME_CATEGORIES, type IncomeCategory } from '../../api/_shared/accounts';
+import type { Contribution, Member, PaymentMethod } from '../../api/_shared/domain';
 import Modal from './Modal';
 
 interface Props {

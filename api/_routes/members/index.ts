@@ -14,8 +14,8 @@ import {
 } from '../../_lib/validate';
 import { getActiveSettings } from '../../_lib/ledger';
 import { getMemberAttendanceSummaries } from '../../_lib/attendance';
-import { manilaToday } from '../../../shared/dates';
-import type { Member } from '../../../shared/domain';
+import { manilaToday } from '../../_shared/dates';
+import type { Member } from '../../_shared/domain';
 
 const VALID_STATUSES = ['active', 'inactive'] as const;
 

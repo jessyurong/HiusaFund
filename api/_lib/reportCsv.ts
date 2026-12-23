@@ -1,7 +1,7 @@
 // CSV builders for the downloadable reports (pure functions over report data).
 
-import { incomeCategoryLabel } from '../../shared/accounts';
-import type { MemberStatement, ReportsResponse } from '../../shared/reports';
+import { incomeCategoryLabel } from '../_shared/accounts';
+import type { MemberStatement, ReportsResponse } from '../_shared/reports';
 import { csvPesos, toCsv, type CsvValue } from './csv';
 
 /**

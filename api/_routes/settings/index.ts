@@ -17,7 +17,7 @@ import {
   requireIntegerInRange,
   requireNumberInRange,
 } from '../../_lib/validate';
-import { manilaToday } from '../../../shared/dates';
+import { manilaToday } from '../../_shared/dates';
 
 export default handler(async (req: VercelRequest, res: VercelResponse) => {
   requireMethod(req, 'GET', 'POST');

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '../lib/api';
 import Spinner from '../components/Spinner';
 import { actionLabel, actionTone, formatDateTime } from '../lib/format';
-import type { AuditEntry } from '../../shared/domain';
+import type { AuditEntry } from '../../api/_shared/domain';
 
 type EntityFilter =
   | ''

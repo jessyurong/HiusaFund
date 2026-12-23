@@ -6,9 +6,9 @@ import { badRequest, conflict, isUniqueViolation } from '../../_lib/errors';
 import { clientIp, handler, json, readBody, requireMethod } from '../../_lib/http';
 import { postJournalEntry } from '../../_lib/ledger';
 import { optionalString, requireDate } from '../../_lib/validate';
-import { manilaToday } from '../../../shared/dates';
-import { pesosToCentavos } from '../../../shared/money';
-import type { OpeningBalance } from '../../../shared/domain';
+import { manilaToday } from '../../_shared/dates';
+import { pesosToCentavos } from '../../_shared/money';
+import type { OpeningBalance } from '../../_shared/domain';
 
 interface OpeningEntryRow {
   id: string;

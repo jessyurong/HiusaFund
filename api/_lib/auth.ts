@@ -3,8 +3,8 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { hash, verify } from '@node-rs/argon2';
 import { pool, type Queryable } from './db';
 import { forbidden, unauthorized } from './errors';
-import { resolveAdminConfig } from '../../shared/admin';
-import type { Role, User } from '../../shared/domain';
+import { resolveAdminConfig } from '../_shared/admin';
+import type { Role, User } from '../_shared/domain';
 
 const SESSION_COOKIE = 'hf_session';
 const SESSION_TTL_DAYS = 14;

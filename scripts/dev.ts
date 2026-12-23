@@ -6,7 +6,7 @@
 
 import { config } from 'dotenv';
 import { createServer as createViteServer } from 'vite';
-import { resolveAdminConfig } from '../shared/admin';
+import { resolveAdminConfig } from '../api/_shared/admin';
 import { startLocalDb } from './local-db';
 
 // Load .env before applying local-dev defaults (dotenv does not override existing vars).

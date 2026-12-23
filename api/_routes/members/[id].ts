@@ -11,8 +11,8 @@ import {
   getMemberAttendanceHistory,
   getMemberAttendanceSummary,
 } from '../../_lib/attendance';
-import { manilaToday } from '../../../shared/dates';
-import type { Member, MemberAttendanceHistoryItem } from '../../../shared/domain';
+import { manilaToday } from '../../_shared/dates';
+import type { Member, MemberAttendanceHistoryItem } from '../../_shared/domain';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

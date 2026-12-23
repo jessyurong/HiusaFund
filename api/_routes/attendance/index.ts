@@ -18,8 +18,8 @@ import {
   parseLimit,
   requireDate,
 } from '../../_lib/validate';
-import { manilaToday } from '../../../shared/dates';
-import type { Meeting } from '../../../shared/domain';
+import { manilaToday } from '../../_shared/dates';
+import type { Meeting } from '../../_shared/domain';
 
 export default handler(async (req: VercelRequest, res: VercelResponse) => {
   requireMethod(req, 'GET', 'POST');

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { formatDate } from '../lib/format';
-import { canManage, type Member } from '../../shared/domain';
+import { canManage, type Member } from '../../api/_shared/domain';
 import MemberModal from '../components/MemberModal';
 import Spinner from '../components/Spinner';
 import { AttendanceCount, AttendancePill } from '../components/AttendanceSummaryView';

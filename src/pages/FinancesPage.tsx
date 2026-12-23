@@ -3,13 +3,13 @@ import { useSearchParams } from 'react-router-dom';
 import { api, ApiError } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { formatDate } from '../lib/format';
-import { formatCentavos } from '../../shared/money';
-import { manilaToday } from '../../shared/dates';
+import { formatCentavos } from '../../api/_shared/money';
+import { manilaToday } from '../../api/_shared/dates';
 import {
   INCOME_CATEGORIES,
   incomeCategoryLabel,
   type CollectibleCategory,
-} from '../../shared/accounts';
+} from '../../api/_shared/accounts';
 import {
   canManage,
   type Collectible,
@@ -19,7 +19,7 @@ import {
   OpeningBalance,
   PatronageDistribution,
   PaymentMethod,
-} from '../../shared/domain';
+} from '../../api/_shared/domain';
 import ContributionModal from '../components/ContributionModal';
 import Modal from '../components/Modal';
 import Spinner from '../components/Spinner';

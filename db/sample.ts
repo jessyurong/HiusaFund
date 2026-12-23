@@ -1,8 +1,8 @@
 import { config } from 'dotenv';
 import { pathToFileURL } from 'node:url';
-import { addMonths, manilaToday } from '../shared/dates';
-import { formatCentavos } from '../shared/money';
-import type { CollectibleCategory } from '../shared/accounts';
+import { addMonths, manilaToday } from '../api/_shared/dates';
+import { formatCentavos } from '../api/_shared/money';
+import type { CollectibleCategory } from '../api/_shared/accounts';
 import type {
   AttendanceStatus,
   Collectible,
@@ -12,8 +12,8 @@ import type {
   Member,
   OpeningBalance,
   PatronageDistribution,
-} from '../shared/domain';
-import type { ReportsResponse } from '../shared/reports';
+} from '../api/_shared/domain';
+import type { ReportsResponse } from '../api/_shared/reports';
 
 config();
 

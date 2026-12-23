@@ -14,8 +14,8 @@ import {
   requireOneOf,
   requireString,
 } from '../../_lib/validate';
-import { manilaToday } from '../../../shared/dates';
-import type { Expense, PaymentMethod } from '../../../shared/domain';
+import { manilaToday } from '../../_shared/dates';
+import type { Expense, PaymentMethod } from '../../_shared/domain';
 
 const VALID_METHODS = ['cash', 'gcash', 'bank'] as const;
 

@@ -16,8 +16,8 @@ import {
   incomeCategoryLabel,
   incomeCategoryMeta,
   isIncomeCategory,
-} from '../shared/accounts';
-import type { ReportsResponse } from '../shared/reports';
+} from '../api/_shared/accounts';
+import type { ReportsResponse } from '../api/_shared/reports';
 import { financialStatementsCsv } from '../api/_lib/reportCsv';
 
 test('chart of accounts codes, labels and sections are consistent', () => {

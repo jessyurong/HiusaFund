@@ -1,8 +1,8 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../lib/api';
-import { manilaToday } from '../../shared/dates';
-import { formatCentavos, pesosToCentavos } from '../../shared/money';
-import type { Loan, PaymentMethod, PaymentReceipt } from '../../shared/domain';
+import { manilaToday } from '../../api/_shared/dates';
+import { formatCentavos, pesosToCentavos } from '../../api/_shared/money';
+import type { Loan, PaymentMethod, PaymentReceipt } from '../../api/_shared/domain';
 import Modal from './Modal';
 
 interface Props {

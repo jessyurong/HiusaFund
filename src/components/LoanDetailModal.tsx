@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { formatDate } from '../lib/format';
-import { formatCentavos } from '../../shared/money';
-import { canManage, type Loan, type LoanScheduleItem, type Payment, type PaymentReceipt } from '../../shared/domain';
+import { formatCentavos } from '../../api/_shared/money';
+import { canManage, type Loan, type LoanScheduleItem, type Payment, type PaymentReceipt } from '../../api/_shared/domain';
 import Modal from './Modal';
 import Spinner from './Spinner';
 

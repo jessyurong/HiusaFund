@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
-import { manilaToday } from '../../shared/dates';
-import { ATTENDANCE_STATUS_LABELS } from '../../shared/attendance';
+import { manilaToday } from '../../api/_shared/dates';
+import { ATTENDANCE_STATUS_LABELS } from '../../api/_shared/attendance';
 import { actionLabel, actionTone, formatDate, formatDateTime } from '../lib/format';
 import {
   canManage,
   type AuditEntry,
   Member,
   MemberAttendanceHistoryItem,
-} from '../../shared/domain';
+} from '../../api/_shared/domain';
 import Modal from './Modal';
 import Spinner from './Spinner';
 import { AttendanceBreakdown, attendanceStatusClass } from './AttendanceSummaryView';

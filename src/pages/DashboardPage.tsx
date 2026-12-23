@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, ApiError } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
-import { canManage } from '../../shared/domain';
-import { formatCentavos } from '../../shared/money';
-import { manilaToday } from '../../shared/dates';
-import type { ReportsResponse } from '../../shared/reports';
+import { canManage } from '../../api/_shared/domain';
+import { formatCentavos } from '../../api/_shared/money';
+import { manilaToday } from '../../api/_shared/dates';
+import type { ReportsResponse } from '../../api/_shared/reports';
 import Spinner from '../components/Spinner';
 
 function statCard(label: string, value: string, tone: 'green' | 'red' | 'blue' | 'amber' | 'teal' = 'teal') {

@@ -1,13 +1,13 @@
 import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../lib/api';
-import { manilaToday } from '../../shared/dates';
+import { manilaToday } from '../../api/_shared/dates';
 import {
   buildInstallmentSchedule,
   checkLoanEligibility,
   computeFlatInterestCentavos,
-} from '../../shared/finance';
-import { formatCentavos, pesosToCentavos } from '../../shared/money';
-import type { Loan, Member, Settings } from '../../shared/domain';
+} from '../../api/_shared/finance';
+import { formatCentavos, pesosToCentavos } from '../../api/_shared/money';
+import type { Loan, Member, Settings } from '../../api/_shared/domain';
 import Modal from './Modal';
 import { AttendanceBreakdown } from './AttendanceSummaryView';
 

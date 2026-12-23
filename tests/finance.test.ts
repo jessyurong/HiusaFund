@@ -10,8 +10,8 @@ import {
   evaluateSchedule,
   isBalancedJournal,
   splitCentavosEvenly,
-} from '../shared/finance';
-import { formatCentavos, pesosToCentavos, wholePesosToCentavos } from '../shared/money';
+} from '../api/_shared/finance';
+import { formatCentavos, pesosToCentavos, wholePesosToCentavos } from '../api/_shared/money';
 
 describe('money conversion helpers', () => {
   it('parses peso strings and numbers to integer centavos', () => {

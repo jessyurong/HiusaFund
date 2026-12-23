@@ -7,7 +7,7 @@ import {
   type ReactNode,
 } from 'react';
 import { api, ApiError } from '../lib/api';
-import type { User } from '../../shared/domain';
+import type { User } from '../../api/_shared/domain';
 
 interface AuthContextValue {
   user: User | null;

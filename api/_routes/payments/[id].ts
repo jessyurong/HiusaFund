@@ -3,7 +3,7 @@ import { requireUser } from '../../_lib/auth';
 import { pool } from '../../_lib/db';
 import { notFound } from '../../_lib/errors';
 import { handler, json, requireMethod } from '../../_lib/http';
-import type { PaymentMethod, PaymentReceipt } from '../../../shared/domain';
+import type { PaymentMethod, PaymentReceipt } from '../../_shared/domain';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

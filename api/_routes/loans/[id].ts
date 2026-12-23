@@ -4,9 +4,9 @@ import { pool } from '../../_lib/db';
 import { notFound } from '../../_lib/errors';
 import { handler, json, requireMethod } from '../../_lib/http';
 import { mapAudit, type AuditRow } from '../../_lib/mappers';
-import { manilaToday } from '../../../shared/dates';
-import { computeLoanBalances, evaluateSchedule } from '../../../shared/finance';
-import type { Loan, LoanScheduleItem, Payment, PaymentMethod } from '../../../shared/domain';
+import { manilaToday } from '../../_shared/dates';
+import { computeLoanBalances, evaluateSchedule } from '../../_shared/finance';
+import type { Loan, LoanScheduleItem, Payment, PaymentMethod } from '../../_shared/domain';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

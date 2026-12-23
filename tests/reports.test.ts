@@ -9,8 +9,8 @@ import {
   emptyAgingBuckets,
   overdueTotalCentavos,
   sumAgingBuckets,
-} from '../shared/reports';
-import { buildInstallmentSchedule, type InstallmentState } from '../shared/finance';
+} from '../api/_shared/reports';
+import { buildInstallmentSchedule, type InstallmentState } from '../api/_shared/finance';
 import { csvCell, csvLine, csvPesos, toCsv } from '../api/_lib/csv';
 
 test('bucketForOverdueDays maps days past due to the right aging bucket', () => {

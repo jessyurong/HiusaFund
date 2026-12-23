@@ -1,4 +1,4 @@
-import { pesosToCentavos } from '../../shared/money';
+import { pesosToCentavos } from '../_shared/money';
 import { HttpError, badRequest } from './errors';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

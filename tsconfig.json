@@ -17,5 +17,5 @@
     "noFallthroughCasesInSwitch": true,
     "skipLibCheck": true
   },
-  "include": ["src", "shared", "vite.config.ts"]
+  "include": ["src", "api/_shared", "vite.config.ts"]
 }

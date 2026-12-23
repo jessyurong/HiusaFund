@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError, downloadFile } from '../lib/api';
 import { formatDate } from '../lib/format';
-import { formatCentavos } from '../../shared/money';
-import { manilaToday } from '../../shared/dates';
-import type { LoanStatus, Member } from '../../shared/domain';
+import { formatCentavos } from '../../api/_shared/money';
+import { manilaToday } from '../../api/_shared/dates';
+import type { LoanStatus, Member } from '../../api/_shared/domain';
 import type {
   AgingBuckets,
   MemberStatement,
   ReportsResponse,
-} from '../../shared/reports';
+} from '../../api/_shared/reports';
 import Spinner from '../components/Spinner';
 
 const ALL_TIME_FROM = '2000-01-01';

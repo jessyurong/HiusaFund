@@ -2,9 +2,9 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { api, ApiError } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { formatDate, formatDateTime } from '../lib/format';
-import { manilaToday } from '../../shared/dates';
-import { formatCentavos } from '../../shared/money';
-import { canManage, type Settings } from '../../shared/domain';
+import { manilaToday } from '../../api/_shared/dates';
+import { formatCentavos } from '../../api/_shared/money';
+import { canManage, type Settings } from '../../api/_shared/domain';
 import Spinner from '../components/Spinner';
 
 interface FormState {

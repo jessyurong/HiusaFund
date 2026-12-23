@@ -43,7 +43,7 @@ What it does:
 ## Hard rules this codebase follows
 
 1. **Money is integer centavos.** Every amount column is `bigint *_centavos`.
-   Never store floats of pesos. All loan math lives in `shared/finance.ts`
+   Never store floats of pesos. All loan math lives in `api/_shared/finance.ts`
    (pure integer functions with unit tests).
 2. **Business dates are Asia/Manila calendar dates** (`date` columns, `YYYY-MM-DD`
    strings in JS). Audit timestamps are `timestamptz`. The pg driver's date
@@ -257,7 +257,7 @@ api/                     Vercel serverless functions
 db/
   migrations/*.sql       schema (money = bigint centavos, date = Manila)
   migrate.ts, seed.ts, sample.ts
-shared/                  types + pure helpers used by api/ and src/
+api/_shared/            types + pure helpers used by api/ and src/
   accounts.ts            chart of accounts, income/collectible categories
   domain.ts              API domain types
   finance.ts             loan math: interest, schedule, allocation, eligibility, journal check
