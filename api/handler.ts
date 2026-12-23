@@ -27,7 +27,9 @@ type Handler = (req: VercelRequest, res: VercelResponse) => Promise<void> | void
 
 function normalizeRoute(value: unknown): string[] {
   if (Array.isArray(value)) return value.filter((x): x is string => typeof x === 'string');
-  if (typeof value === 'string' && value.length > 0) return value.split('/').filter(Boolean);
+  if (typeof value === 'string' && value.length > 0) {
+    return value.split('/').filter(Boolean).map(decodeSegment);
+  }
   return [];
 }
 
@@ -40,6 +42,10 @@ function decodeSegment(segment: string): string {
 }
 
 function routeFromRequest(req: VercelRequest): string[] {
+  // Production Vercel rewrites forward the original path as ?route=... .
+  const fromQuery = normalizeRoute(req.query.route);
+  if (fromQuery.length > 0) return fromQuery;
+
   const rawUrl = typeof req.url === 'string' ? req.url : '';
   if (rawUrl) {
     try {
