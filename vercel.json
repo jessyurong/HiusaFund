@@ -6,7 +6,7 @@
   "installCommand": "pnpm install",
   "functions": {
     "api/**/*.ts": {
-      "includeFiles": ["api/package.json"]
+      "includeFiles": "api/package.json"
     }
   },
   "rewrites": [
