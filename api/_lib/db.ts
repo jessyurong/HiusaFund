@@ -21,7 +21,7 @@ function createPool(): pg.Pool {
   // to the frontend; only server functions/api handlers should import this.
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error('DATABASE_URL is not set');
-  return new Pool({
+  const created = new Pool({
     connectionString: url,
     // Keep small for serverless + Supabase transaction pooler.
     max: 5,
@@ -29,14 +29,27 @@ function createPool(): pg.Pool {
     connectionTimeoutMillis: 10_000,
     allowExitOnIdle: true,
   });
+  // Idle-client errors (e.g. the database going away) must not crash the process
+  // as an unhandled 'error' event; the next query will surface a real failure.
+  created.on('error', (err) => {
+    console.error('[db] idle client error:', err.message);
+  });
+  return created;
 }
 
-export const pool: pg.Pool = globalAny.__hiusaPool ?? (globalAny.__hiusaPool = createPool());
+function getPool(): pg.Pool {
+  if (!globalAny.__hiusaPool) globalAny.__hiusaPool = createPool();
+  return globalAny.__hiusaPool;
+}
 
-// Idle-client errors (e.g. the database going away) must not crash the process
-// as an unhandled 'error' event; the next query will surface a real failure.
-pool.on('error', (err) => {
-  console.error('[db] idle client error:', err.message);
+// Defer pool creation until the first query so a missing DATABASE_URL is
+// reported as a JSON handler error instead of crashing function startup.
+export const pool: pg.Pool = new Proxy({} as pg.Pool, {
+  get(_target, prop) {
+    const current = getPool();
+    const value = Reflect.get(current, prop, current);
+    return typeof value === 'function' ? value.bind(current) : value;
+  },
 });
 
 /** Close the shared pool (tests / graceful shutdown). Safe to call twice. */

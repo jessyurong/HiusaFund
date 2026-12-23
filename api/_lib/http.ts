@@ -22,6 +22,11 @@ export function handler(fn: ApiHandler) {
         return;
       }
       console.error(`[api] unhandled error in ${req.url}:`, err);
+      const message = err instanceof Error ? err.message : '';
+      if (message === 'DATABASE_URL is not set' || message.startsWith('SESSION_SECRET must be set')) {
+        json(res, 500, { error: `Server configuration error: ${message}` });
+        return;
+      }
       json(res, 500, { error: 'Server error. Please try again.' });
     }
   };
