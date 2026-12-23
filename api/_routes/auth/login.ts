@@ -11,7 +11,7 @@ import { writeAudit } from '../../_lib/audit';
 import { badRequest, unauthorized } from '../../_lib/errors';
 import { clientIp, handler, json, readBody, requireMethod } from '../../_lib/http';
 import { rateLimit, rateLimitReset } from '../../_lib/ratelimit';
-import { requireEmail } from '../../_lib/validate';
+import { requireLoginIdentifier } from '../../_lib/validate';
 import type { User } from '../../../shared/domain';
 
 interface Row {
@@ -28,13 +28,13 @@ export default handler(async (req: VercelRequest, res: VercelResponse) => {
   requireMethod(req, 'POST');
 
   const body = readBody(req);
-  const email = requireEmail(body.email);
+  const identifier = requireLoginIdentifier(body.email);
   const password = typeof body.password === 'string' ? body.password : '';
   if (!password) throw badRequest('Password is required.');
   if (password.length > 200) throw badRequest('Password is too long.');
 
   const ip = forwardedIp(req);
-  const limitKey = `login:${ip ?? 'unknown'}:${email}`;
+  const limitKey = `login:${ip ?? 'unknown'}:${identifier}`;
   rateLimit(limitKey);
 
   // No public sign-up: the first account is created from env vars on demand.
@@ -43,7 +43,7 @@ export default handler(async (req: VercelRequest, res: VercelResponse) => {
   const { rows } = await pool.query<Row>(
     `SELECT id, email, password_hash, display_name, role, is_active, created_at
        FROM users WHERE lower(email) = lower($1)`,
-    [email],
+    [identifier],
   );
   const row = rows[0];
   const valid =
@@ -57,7 +57,7 @@ export default handler(async (req: VercelRequest, res: VercelResponse) => {
         action: 'auth.login_failed',
         entityType: 'user',
         entityId: row?.id ?? null,
-        after: { email },
+        after: { email: identifier },
         ip: clientIp(req),
       },
     );

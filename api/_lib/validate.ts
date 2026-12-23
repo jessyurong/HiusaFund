@@ -4,6 +4,7 @@ import { HttpError, badRequest } from './errors';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const PHONE_RE = /^[0-9+\-\s()]{7,20}$/;
+const USERNAME_RE = /^[a-zA-Z0-9._-]{3,64}$/;
 
 export function requireString(value: unknown, field: string, max = 500): string {
   if (typeof value !== 'string' || value.trim().length === 0) {
@@ -26,6 +27,13 @@ export function requireEmail(value: unknown): string {
   const email = requireString(value, 'Email', 254).toLowerCase();
   if (!EMAIL_RE.test(email)) throw badRequest('Enter a valid email address.');
   return email;
+}
+
+/** Accepts either an email address or a plain username (for staff sign-in). */
+export function requireLoginIdentifier(value: unknown): string {
+  const raw = requireString(value, 'Email or username', 254).toLowerCase();
+  if (EMAIL_RE.test(raw) || USERNAME_RE.test(raw)) return raw;
+  throw badRequest('Enter a valid email address or username.');
 }
 
 export function requireDate(value: unknown, field: string, fallback?: string): string {

@@ -48,31 +48,45 @@ export async function runSeed(connectionString = process.env.DATABASE_URL): Prom
     // 2. admin treasurer from env (no public sign-up anywhere in the app)
     const email = process.env.ADMIN_EMAIL;
     const password = process.env.ADMIN_PASSWORD;
-    if (!email || !password) {
-      console.log('ADMIN_EMAIL / ADMIN_PASSWORD not set — skipped admin seed');
-      return;
+    if (email && password) {
+      const name = process.env.ADMIN_NAME || 'Treasurer Admin';
+      const { rowCount } = await client.query(
+        'SELECT 1 FROM users WHERE lower(email) = lower($1)',
+        [email],
+      );
+      if (rowCount) {
+        console.log(`user ${email} already exists — skipped`);
+      } else {
+        if (password.length < 8) {
+          throw new Error('ADMIN_PASSWORD must be at least 8 characters.');
+        }
+        await client.query(
+          `INSERT INTO users (email, password_hash, display_name, role)
+           VALUES ($1, $2, $3, 'treasurer')`,
+          [email.toLowerCase(), await hash(password), name],
+        );
+        console.log(`admin user created: ${email} (treasurer)`);
+      }
+    } else {
+      console.log('ADMIN_EMAIL / ADMIN_PASSWORD not set — skipped env admin seed');
     }
 
-    const name = process.env.ADMIN_NAME || 'Treasurer Admin';
-    const { rowCount } = await client.query(
+    // 3. default full-admin account (idempotent). Role "treasurer" is full access.
+    const defaultAdmin = { email: 'admin', password: 'admin@123', name: 'Admin' };
+    const existingAdmin = await client.query(
       'SELECT 1 FROM users WHERE lower(email) = lower($1)',
-      [email],
+      [defaultAdmin.email],
     );
-    if (rowCount) {
-      console.log(`user ${email} already exists — skipped`);
-      return;
+    if (existingAdmin.rowCount) {
+      console.log(`user ${defaultAdmin.email} already exists — skipped`);
+    } else {
+      await client.query(
+        `INSERT INTO users (email, password_hash, display_name, role)
+         VALUES ($1, $2, $3, 'treasurer')`,
+        [defaultAdmin.email, await hash(defaultAdmin.password), defaultAdmin.name],
+      );
+      console.log(`admin user created: ${defaultAdmin.email} (treasurer)`);
     }
-
-    if (password.length < 8) {
-      throw new Error('ADMIN_PASSWORD must be at least 8 characters.');
-    }
-
-    await client.query(
-      `INSERT INTO users (email, password_hash, display_name, role)
-       VALUES ($1, $2, $3, 'treasurer')`,
-      [email.toLowerCase(), await hash(password), name],
-    );
-    console.log(`admin user created: ${email} (treasurer)`);
   } finally {
     await client.end();
   }

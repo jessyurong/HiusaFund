@@ -53,9 +53,9 @@ export default function LoginPage() {
         ) : null}
 
         <label className="field">
-          <span>Email</span>
+          <span>Email or username</span>
           <input
-            type="email"
+            type="text"
             autoComplete="username"
             value={email}
             onChange={(e) => setEmail(e.target.value)}

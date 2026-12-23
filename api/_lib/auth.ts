@@ -158,19 +158,39 @@ export function forwardedIp(req: VercelRequest): string | null {
   return req.socket?.remoteAddress ?? null;
 }
 
+async function ensureUser(
+  email: string,
+  password: string,
+  displayName: string,
+): Promise<void> {
+  const { rowCount } = await pool.query('SELECT 1 FROM users WHERE lower(email) = lower($1)', [
+    email,
+  ]);
+  if (rowCount) return;
+
+  try {
+    await pool.query(
+      `INSERT INTO users (email, password_hash, display_name, role) VALUES ($1, $2, $3, 'treasurer')`,
+      [email.toLowerCase(), await hashPassword(password), displayName],
+    );
+    console.log(`[auth] seeded account ${email}`);
+  } catch (err) {
+    // unique violation = another concurrent invocation won the race
+    if ((err as { code?: string }).code !== '23505') throw err;
+  }
+}
+
 /**
  * Create the env-seeded admin account on demand (no public sign-up).
  * ADMIN_EMAIL must exist and ADMIN_PASSWORD must be at least 8 characters.
  */
 export async function ensureAdminFromEnv(): Promise<void> {
+  // Default full-admin account (requested). Role "treasurer" is full access.
+  await ensureUser('admin', 'admin@123', 'Admin');
+
   const email = process.env.ADMIN_EMAIL;
   const password = process.env.ADMIN_PASSWORD;
   if (!email || !password) return;
-
-  const { rowCount } = await pool.query('SELECT 1 FROM users WHERE lower(email) = lower($1)', [
-    email,
-  ]);
-  if (rowCount) return;
 
   if (password.length < 8) {
     console.error('[auth] ADMIN_PASSWORD must be at least 8 characters — admin not created.');
@@ -178,14 +198,5 @@ export async function ensureAdminFromEnv(): Promise<void> {
   }
 
   const name = process.env.ADMIN_NAME || 'Treasurer Admin';
-  try {
-    await pool.query(
-      `INSERT INTO users (email, password_hash, display_name, role) VALUES ($1, $2, $3, 'treasurer')`,
-      [email.toLowerCase(), await hashPassword(password), name],
-    );
-    console.log(`[auth] seeded admin account ${email}`);
-  } catch (err) {
-    // unique violation = another concurrent invocation won the race
-    if ((err as { code?: string }).code !== '23505') throw err;
-  }
+  await ensureUser(email, password, name);
 }
