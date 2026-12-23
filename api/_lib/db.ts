@@ -6,12 +6,12 @@ const { Pool, types } = pg;
 // default. Our values are always well inside Number.MAX_SAFE_INTEGER
 // (9,007,199,254,740,991 centavos ≈ ₱90 billion), so numbers are safe and keep
 // handlers free of BigInt juggling. Storage remains bigint in the database.
-types.setTypeParser(types.builtins.INT8, (v) => Number(v));
-types.setTypeParser(types.builtins.NUMERIC, (v) => Number(v));
+types.setTypeParser(types.builtins.INT8, (v: string) => Number(v));
+types.setTypeParser(types.builtins.NUMERIC, (v: string) => Number(v));
 // Keep `date` columns as plain 'YYYY-MM-DD' strings. pg's default parser turns
 // them into JS Date objects in the *server's* timezone, which can shift an
 // Asia/Manila calendar date by a day.
-types.setTypeParser(types.builtins.DATE, (v) => v);
+types.setTypeParser(types.builtins.DATE, (v: string) => v);
 
 // Cache the pool on globalThis so warm invocations reuse connections.
 const globalAny = globalThis as typeof globalThis & { __hiusaPool?: pg.Pool };
