@@ -35,6 +35,11 @@ body,
   min-height: 100%;
 }
 
+html {
+  /* Keep anchored/focused content clear of the sticky mobile topbar. */
+  scroll-padding-block-start: 60px;
+}
+
 body {
   background: var(--bg);
   color: var(--ink);
@@ -75,7 +80,7 @@ a {
 .skip-link {
   position: fixed;
   top: -60px;
-  left: 12px;
+  inset-inline-start: 12px;
   z-index: 100;
   padding: 8px 14px;
   border-radius: 8px;
@@ -91,6 +96,7 @@ a {
 
 .shell {
   min-height: 100vh;
+  min-height: 100dvh;
   background: var(--bg);
 }
 
@@ -156,20 +162,27 @@ a {
 
 .sidebar {
   position: fixed;
-  inset: 0 auto 0 0;
+  inset-block: 0;
+  inset-inline-start: 0;
   z-index: 40;
   display: flex;
   flex-direction: column;
   width: 256px;
+  max-width: calc(100% - 48px);
   padding: 16px 14px;
   background: var(--card);
-  border-right: 1px solid var(--line);
+  border-inline-end: 1px solid var(--line);
   transform: translateX(-100%);
   visibility: hidden;
   transition: transform 0.2s ease, visibility 0.2s ease;
 }
 
-.sidebar-open {
+[dir='rtl'] .sidebar {
+  transform: translateX(100%);
+}
+
+.sidebar-open,
+[dir='rtl'] .sidebar-open {
   transform: translateX(0);
   visibility: visible;
   box-shadow: var(--shadow);
@@ -325,6 +338,7 @@ a {
   flex-direction: column;
   min-width: 0;
   min-height: 100vh;
+  min-height: 100dvh;
 }
 
 .mobile-topbar {
@@ -345,7 +359,8 @@ a {
 }
 
 .mobile-brand .brand-name {
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .mobile-role-pill {
@@ -367,7 +382,12 @@ a {
 }
 
 @media (min-width: 900px) {
-  .sidebar {
+  html {
+    scroll-padding-block-start: 0;
+  }
+
+  .sidebar,
+  [dir='rtl'] .sidebar {
     transform: none;
     visibility: visible;
     box-shadow: none;
@@ -380,7 +400,7 @@ a {
   }
 
   .app-main {
-    margin-left: 256px;
+    margin-inline-start: 256px;
   }
 
   .main {
@@ -408,6 +428,10 @@ a {
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
+}
+
+.page-head > * {
+  min-width: 0;
 }
 
 .page-sub {
@@ -449,6 +473,7 @@ a {
   justify-content: space-between;
   gap: 10px;
   flex-wrap: wrap;
+  overflow-wrap: anywhere;
 }
 
 .banner .btn {
@@ -483,7 +508,9 @@ a {
   cursor: pointer;
   background: var(--gray-soft);
   color: var(--ink);
-  white-space: nowrap;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .btn:hover {
@@ -526,6 +553,7 @@ a {
 }
 
 .icon-btn {
+  flex: none;
   border: none;
   background: transparent;
   font-size: 16px;
@@ -587,13 +615,13 @@ a {
 }
 
 .password-input input {
-  padding-right: 76px; /* room for the show/hide control */
+  padding-inline-end: 76px; /* room for the show/hide control */
 }
 
 .password-toggle {
   position: absolute;
   top: 50%;
-  right: 6px;
+  inset-inline-end: 6px;
   transform: translateY(-50%);
   border: 0;
   background: transparent;
@@ -622,7 +650,7 @@ a {
 
 .field-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 10px;
 }
 
@@ -648,7 +676,7 @@ a {
 
 .search svg {
   position: absolute;
-  left: 12px;
+  inset-inline-start: 12px;
   color: var(--muted);
   pointer-events: none;
 }
@@ -657,7 +685,8 @@ a {
   font: inherit;
   font-size: 16px;
   width: 100%;
-  padding: 11px 12px 11px 36px;
+  padding-block: 11px;
+  padding-inline: 36px 12px;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: #fff;
@@ -811,7 +840,7 @@ a {
   flex-direction: column;
   align-items: flex-end;
   gap: 6px;
-  text-align: right;
+  text-align: end;
 }
 
 .member-main {
@@ -826,6 +855,7 @@ a {
   background: var(--teal-soft);
   padding: 2px 7px;
   border-radius: 5px;
+  overflow-wrap: anywhere;
 }
 
 .member-main h3 {
@@ -837,6 +867,7 @@ a {
   margin: 3px 0 0;
   font-size: 13px;
   color: var(--muted);
+  overflow-wrap: anywhere;
 }
 
 .member-side {
@@ -876,6 +907,8 @@ a {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  scroll-padding-block-start: 48px;
+  overscroll-behavior: contain;
 }
 
 .modal-head {
@@ -905,6 +938,7 @@ a {
 .modal-foot {
   display: flex;
   justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
@@ -947,6 +981,7 @@ a {
 
 .confirm-row {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
@@ -980,10 +1015,18 @@ a {
 
 .kv {
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: auto minmax(0, 1fr);
   gap: 6px 16px;
   margin: 0;
   font-size: 14px;
+}
+
+.kv-row {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 16px;
+  align-items: start;
 }
 
 .kv dt {
@@ -1086,7 +1129,7 @@ a {
 
 .checklist {
   margin: 0;
-  padding-left: 20px;
+  padding-inline-start: 20px;
   color: var(--muted);
   display: flex;
   flex-direction: column;
@@ -1097,6 +1140,7 @@ a {
 
 .login-screen {
   min-height: 100vh;
+  min-height: 100dvh;
   display: grid;
   place-items: center;
   padding: 20px;
@@ -1174,21 +1218,22 @@ a {
 
 .stat-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
 
 @media (min-width: 640px) {
   .stat-grid {
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 
 .stat-grid-compact {
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .stat-card {
+  min-width: 0;
   background: var(--card);
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -1202,11 +1247,14 @@ a {
   font-size: 12px;
   font-weight: 600;
   color: var(--muted);
+  overflow-wrap: anywhere;
 }
 
 .stat-card strong {
+  max-width: 100%;
   font-size: 17px;
   letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
 }
 
 .text-red {
@@ -1280,7 +1328,7 @@ a {
 
 .schedule-table th,
 .schedule-table td {
-  text-align: left;
+  text-align: start;
   padding: 8px 10px;
   border-bottom: 1px solid var(--line);
   white-space: nowrap;
@@ -1381,6 +1429,7 @@ a {
 .receipt-actions {
   display: flex;
   justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
@@ -1530,7 +1579,7 @@ a {
   max-width: 100%;
   white-space: normal;
   overflow-wrap: anywhere;
-  text-align: left;
+  text-align: start;
 }
 
 .meeting-attendance-head {
@@ -1683,7 +1732,7 @@ a {
   }
 
   .brand-name {
-    white-space: nowrap;
+    white-space: normal;
   }
 
   .brand-name small {
@@ -1691,12 +1740,11 @@ a {
   }
 
   .main {
-    padding-left: 12px;
-    padding-right: 12px;
+    padding-inline: 12px;
   }
 
   .field-row {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .page-head .btn-row {
@@ -1722,7 +1770,7 @@ a {
     flex: 0 1 auto;
     flex-wrap: wrap;
     justify-content: flex-end;
-    margin-left: auto;
+    margin-inline-start: auto;
     gap: 6px;
   }
 
@@ -1740,6 +1788,10 @@ a {
 
   .modal-foot {
     width: 100%;
+  }
+
+  .modal-foot .btn {
+    flex: 1 1 auto;
   }
 
   .receipt-actions {
@@ -1779,7 +1831,7 @@ a {
 
 .report-period-fields {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 10px;
 }
 
@@ -1804,6 +1856,10 @@ a {
   flex-wrap: wrap;
 }
 
+.report-card-head > * {
+  min-width: 0;
+}
+
 .report-card-head h2 {
   font-size: 16px;
 }
@@ -1812,6 +1868,7 @@ a {
   margin: 3px 0 0;
   font-size: 13px;
   color: var(--muted);
+  overflow-wrap: anywhere;
 }
 
 .report-rows {
@@ -1835,13 +1892,15 @@ a {
 }
 
 .report-row dt {
+  min-width: 0;
   color: var(--muted);
+  overflow-wrap: anywhere;
 }
 
 .report-row dd {
   margin: 0;
   font-weight: 600;
-  text-align: right;
+  text-align: end;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
@@ -1853,7 +1912,7 @@ a {
 }
 
 .report-row-sub {
-  padding-left: 14px;
+  padding-inline-start: 14px;
   font-size: 13px;
   border-bottom-style: dashed;
 }
@@ -1897,7 +1956,7 @@ a {
 }
 
 .report-num {
-  text-align: right;
+  text-align: end;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -1927,11 +1986,11 @@ a {
   }
 
   .report-period-fields {
-    grid-template-columns: 180px 180px;
+    grid-template-columns: repeat(2, minmax(0, 180px));
   }
 
   .report-period .chips {
-    margin-left: auto;
+    margin-inline-start: auto;
   }
 
   .report-range-error {
@@ -1997,7 +2056,7 @@ a {
 
   .printable-receipt {
     position: fixed;
-    left: 0;
+    inset-inline-start: 0;
     top: 0;
     width: 100%;
     max-width: 480px;
