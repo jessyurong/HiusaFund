@@ -29,7 +29,7 @@ export default handler(async (req: VercelRequest, res: VercelResponse) => {
   requireMethod(req, 'POST');
 
   const body = readBody(req);
-  const identifier = requireLoginIdentifier(body.username ?? body.email);
+  const identifier = requireLoginIdentifier(body.username);
   const password = typeof body.password === 'string' ? body.password : '';
   if (!password) throw badRequest('Password is required.');
   if (password.length > 200) throw badRequest('Password is too long.');
@@ -44,8 +44,7 @@ export default handler(async (req: VercelRequest, res: VercelResponse) => {
   const { rows } = await pool.query<Row>(
     `SELECT id, email, username, password_hash, display_name, role, is_active, created_at
        FROM users
-      WHERE lower(username) = lower($1) OR lower(email) = lower($1)
-      ORDER BY (lower(username) = lower($1)) DESC
+      WHERE lower(username) = lower($1)
       LIMIT 1`,
     [identifier],
   );
@@ -65,7 +64,7 @@ export default handler(async (req: VercelRequest, res: VercelResponse) => {
         ip: clientIp(req),
       },
     );
-    throw unauthorized('Invalid email or password.');
+    throw unauthorized('Invalid username or password.');
   }
 
   rateLimitReset(limitKey);

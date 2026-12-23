@@ -28,7 +28,7 @@ export function requireEmail(value: unknown): string {
   return email;
 }
 
-/** Username (or email as a fallback), trimmed and whitespace-collapsed. */
+/** Username, trimmed and whitespace-collapsed. */
 export function requireLoginIdentifier(value: unknown): string {
   const raw = requireString(value, 'Username', 254).trim();
   return raw.replace(/\s+/g, ' ');

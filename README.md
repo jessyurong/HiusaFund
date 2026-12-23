@@ -62,7 +62,8 @@ What it does:
    editing settings never changes existing loans.
 7. **No public sign-up.** The first super-admin is created from
    `ADMIN_USERNAME` / `ADMIN_EMAIL` + `ADMIN_PASSWORD` (`npm run db:seed` /
-   `ensureAdminFromEnv()` on login). Login uses the username.
+   `ensureAdminFromEnv()` on login). Login is username-only; existing accounts
+   get their username backfilled from the email local part during migration 0006.
 
 Roles: **treasurer** (read/write), **super_admin** (read/write, full access),
 **auditor** (read only, enforced server-side with 403).

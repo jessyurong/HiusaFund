@@ -131,10 +131,10 @@ async function main() {
     // no longer be usable.
     r = await call('/api/auth/login', {
       method: 'POST',
-      body: { email: 'admin', password: 'admin@123' },
+      body: { username: 'admin_bootstrap', password: 'admin@123' },
     });
-    assert.equal(r.status, 401, 'temporary admin/admin@123 disabled once ADMIN_* is configured');
-    ok('temporary admin/admin@123 disabled after ADMIN_USERNAME/ADMIN_EMAIL is configured');
+    assert.equal(r.status, 401, 'temporary bootstrap admin_bootstrap/admin@123 disabled once ADMIN_* is configured');
+    ok('temporary bootstrap admin_bootstrap/admin@123 disabled after ADMIN_USERNAME/ADMIN_EMAIL is configured');
 
     // session token is stored hashed, never in the clear
     const sess = await sql.query('SELECT token_hash FROM sessions ORDER BY created_at DESC');
@@ -1785,7 +1785,7 @@ async function main() {
     for (let i = 0; i < 11; i++) {
       const attempt = await call('/api/auth/login', {
         method: 'POST',
-        body: { email: 'brute@force.test', password: 'nope' },
+        body: { username: 'brute@force.test', password: 'nope' },
       });
       if (attempt.status === 429) {
         saw429 = true;
