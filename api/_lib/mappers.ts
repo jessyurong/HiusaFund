@@ -1,4 +1,10 @@
-import type { AuditEntry, Member } from '../_shared/domain';
+import type {
+  AuditEntry,
+  LoadRequest,
+  LoadRequestStatus,
+  Member,
+  Role,
+} from '../_shared/domain';
 
 export interface MemberRow {
   id: string;
@@ -42,6 +48,77 @@ export function memberSnapshot(row: MemberRow): Record<string, unknown> {
     status: row.status,
     joinedOn: row.joined_on,
     notes: row.notes,
+  };
+}
+
+export interface LoadRequestRow {
+  id: string;
+  request_no: string;
+  requester_user_id: string;
+  requester_name: string;
+  requester_role: Role;
+  mobile_number: string;
+  network_provider: string;
+  load_amount_centavos: number;
+  purpose: string;
+  remarks: string | null;
+  request_date: string;
+  status: LoadRequestStatus;
+  approver_user_id: string | null;
+  approver_name: string | null;
+  approved_on: string | null;
+  approved_at: Date | string | null;
+  rejection_reason: string | null;
+  created_at: Date | string;
+  updated_at: Date | string;
+}
+
+function toIsoOrNull(value: Date | string | null): string | null {
+  if (value === null || value === undefined) return null;
+  return value instanceof Date ? value.toISOString() : value;
+}
+
+export function mapLoadRequest(row: LoadRequestRow): LoadRequest {
+  return {
+    id: row.id,
+    requestNo: row.request_no,
+    requesterId: row.requester_user_id,
+    requesterName: row.requester_name,
+    requesterRole: row.requester_role,
+    mobileNumber: row.mobile_number,
+    networkProvider: row.network_provider,
+    loadAmountCentavos: Number(row.load_amount_centavos),
+    purpose: row.purpose,
+    remarks: row.remarks,
+    requestDate: row.request_date,
+    status: row.status,
+    approverId: row.approver_user_id,
+    approverName: row.approver_name,
+    approvedOn: row.approved_on,
+    approvedAt: toIsoOrNull(row.approved_at),
+    rejectionReason: row.rejection_reason,
+    createdAt: toIso(row.created_at),
+    updatedAt: toIso(row.updated_at),
+  };
+}
+
+/** Snapshot of load request fields for audit before/after — plain JSON only. */
+export function loadRequestSnapshot(row: LoadRequestRow): Record<string, unknown> {
+  return {
+    requestNo: row.request_no,
+    requesterId: row.requester_user_id,
+    requesterName: row.requester_name,
+    mobileNumber: row.mobile_number,
+    networkProvider: row.network_provider,
+    loadAmountCentavos: Number(row.load_amount_centavos),
+    purpose: row.purpose,
+    remarks: row.remarks,
+    requestDate: row.request_date,
+    status: row.status,
+    approverId: row.approver_user_id,
+    approvedOn: row.approved_on,
+    approvedAt: toIsoOrNull(row.approved_at),
+    rejectionReason: row.rejection_reason,
   };
 }
 

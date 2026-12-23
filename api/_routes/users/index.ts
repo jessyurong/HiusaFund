@@ -92,9 +92,10 @@ async function listUsers(req: VercelRequest, res: VercelResponse): Promise<void>
       ORDER BY
         CASE role
           WHEN 'super_admin' THEN 0
-          WHEN 'treasurer' THEN 1
-          WHEN 'secretary' THEN 2
-          ELSE 3
+          WHEN 'president' THEN 1
+          WHEN 'treasurer' THEN 2
+          WHEN 'secretary' THEN 3
+          ELSE 4
         END,
         display_name ASC,
         created_at ASC`,

@@ -3,11 +3,12 @@
 
 import type { IncomeCategory } from './accounts';
 
-export type Role = 'treasurer' | 'secretary' | 'auditor' | 'super_admin';
+export type Role = 'treasurer' | 'secretary' | 'president' | 'auditor' | 'super_admin';
 
 export const ROLE_VALUES: readonly Role[] = [
   'treasurer',
   'secretary',
+  'president',
   'auditor',
   'super_admin',
 ];
@@ -17,6 +18,14 @@ export const MEMBER_ROLES: readonly Role[] = ['treasurer', 'secretary', 'super_a
 export const ATTENDANCE_ROLES: readonly Role[] = ['treasurer', 'secretary', 'super_admin'];
 export const SETTINGS_ROLES: readonly Role[] = ['treasurer', 'super_admin'];
 export const USER_ADMIN_ROLES: readonly Role[] = ['super_admin'];
+export const LOAD_REQUEST_CREATE_ROLES: readonly Role[] = ['treasurer', 'secretary', 'president'];
+export const LOAD_REQUEST_REVIEW_ROLES: readonly Role[] = ['president', 'super_admin'];
+export const LOAD_REQUEST_ACCESS_ROLES: readonly Role[] = [
+  'treasurer',
+  'secretary',
+  'president',
+  'super_admin',
+];
 
 /** Roles allowed to write financial records (income, expenses, loans, payments, settings). */
 export function canManageFinances(role: Role | null | undefined): boolean {
@@ -46,6 +55,67 @@ export function canManageUsers(role: Role | null | undefined): boolean {
 /** Backwards-compatible alias for financial write access. */
 export function canManage(role: Role | null | undefined): boolean {
   return canManageFinances(role);
+}
+
+export type LoadRequestStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+
+export const LOAD_REQUEST_STATUS_VALUES: readonly LoadRequestStatus[] = [
+  'PENDING',
+  'APPROVED',
+  'REJECTED',
+];
+
+export interface LoadRequest {
+  id: string;
+  requestNo: string;
+  requesterId: string;
+  requesterName: string;
+  requesterRole: Role;
+  mobileNumber: string;
+  networkProvider: string;
+  loadAmountCentavos: number;
+  purpose: string;
+  remarks: string | null;
+  requestDate: string; // YYYY-MM-DD (Asia/Manila)
+  status: LoadRequestStatus;
+  approverId: string | null;
+  approverName: string | null;
+  approvedOn: string | null; // YYYY-MM-DD (Asia/Manila)
+  approvedAt: string | null; // ISO timestamp
+  rejectionReason: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Treasurer, secretary, and president may file their own load requests. */
+export function canCreateLoadRequest(role: Role | null | undefined): boolean {
+  return role === 'treasurer' || role === 'secretary' || role === 'president';
+}
+
+/** President and super admin can review, approve, or reject load requests. */
+export function canReviewLoadRequests(role: Role | null | undefined): boolean {
+  return role === 'president' || role === 'super_admin';
+}
+
+/** Roles that can open the Load Requests workspace. */
+export function canAccessLoadRequests(role: Role | null | undefined): boolean {
+  return (
+    role === 'treasurer' || role === 'secretary' || role === 'president' || role === 'super_admin'
+  );
+}
+
+/**
+ * Whether an actor may review/decide a load request.
+ * No self-approval; president requests require super admin approval.
+ */
+export function canDecideLoadRequest(
+  actor: { id: string; role: Role },
+  request: { requesterId: string; requesterRole: Role },
+): boolean {
+  if (actor.id === request.requesterId) return false;
+  if (actor.role === 'super_admin') return true;
+  if (actor.role === 'president') return request.requesterRole !== 'president';
+  return false;
 }
 
 export interface User {

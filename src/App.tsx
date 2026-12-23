@@ -14,6 +14,7 @@ import SettingsPage from './pages/SettingsPage';
 import ReportsPage from './pages/ReportsPage';
 import UserManagementPage from './pages/UserManagementPage';
 import AboutPage from './pages/AboutPage';
+import LoadRequestsPage from './pages/LoadRequestsPage';
 
 function Protected({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
@@ -81,6 +82,14 @@ export default function App() {
             element={
               <Protected>
                 <SettingsPage />
+              </Protected>
+            }
+          />
+          <Route
+            path="/load-requests"
+            element={
+              <Protected>
+                <LoadRequestsPage />
               </Protected>
             }
           />

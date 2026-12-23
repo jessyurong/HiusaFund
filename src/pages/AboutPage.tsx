@@ -73,6 +73,11 @@ const ROLES = [
     body: 'Manages member records, meetings, and attendance entries.',
   },
   {
+    role: 'President',
+    tone: 'pill-amber',
+    body: 'Files own load requests and reviews, approves, or rejects other officers’ requests.',
+  },
+  {
     role: 'Auditor',
     tone: 'pill-gray',
     body: 'Read-only access to records, reports, member statements, and the audit trail.',

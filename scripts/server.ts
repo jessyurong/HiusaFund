@@ -29,6 +29,9 @@ import * as monthlyDuesModule from '../api/_routes/collectibles/monthly-dues';
 import * as openingModule from '../api/_routes/fund/opening';
 import * as usersModule from '../api/_routes/users/index';
 import * as userModule from '../api/_routes/users/[id]';
+import * as loadRequestsModule from '../api/_routes/load-requests/index';
+import * as loadRequestModule from '../api/_routes/load-requests/[id]';
+import * as loadRequestBadgeModule from '../api/_routes/load-requests/badge';
 
 // The API compiles to CommonJS (api/tsconfig.json) while the repo root is
 // "type": "module"; tsx may hand us the CJS namespace instead of the default
@@ -76,6 +79,9 @@ const monthlyDuesHandler = toHandler(monthlyDuesModule);
 const openingHandler = toHandler(openingModule);
 const usersHandler = toHandler(usersModule);
 const userHandler = toHandler(userModule);
+const loadRequestsHandler = toHandler(loadRequestsModule);
+const loadRequestHandler = toHandler(loadRequestModule);
+const loadRequestBadgeHandler = toHandler(loadRequestBadgeModule);
 
 interface Route {
   method: string;
@@ -213,6 +219,36 @@ const routes: Route[] = [
     pattern: /^\/api\/users\/([^/]+)$/,
     paramNames: ['id'],
     handler: userHandler,
+  },
+  {
+    method: 'GET',
+    pattern: /^\/api\/load-requests$/,
+    paramNames: [],
+    handler: loadRequestsHandler,
+  },
+  {
+    method: 'POST',
+    pattern: /^\/api\/load-requests$/,
+    paramNames: [],
+    handler: loadRequestsHandler,
+  },
+  {
+    method: 'GET',
+    pattern: /^\/api\/load-requests\/badge$/,
+    paramNames: [],
+    handler: loadRequestBadgeHandler,
+  },
+  {
+    method: 'GET',
+    pattern: /^\/api\/load-requests\/([^/]+)$/,
+    paramNames: ['id'],
+    handler: loadRequestHandler,
+  },
+  {
+    method: 'PATCH',
+    pattern: /^\/api\/load-requests\/([^/]+)$/,
+    paramNames: ['id'],
+    handler: loadRequestHandler,
   },
 ];
 

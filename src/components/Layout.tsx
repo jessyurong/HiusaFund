@@ -1,19 +1,27 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { ApiError } from '../lib/api';
-import { canManageUsers, type Role } from '../../api/_shared/domain';
+import { api, ApiError } from '../lib/api';
+import { LOAD_REQUESTS_CHANGED_EVENT } from '../lib/events';
+import {
+  canAccessLoadRequests,
+  canManageUsers,
+  canReviewLoadRequests,
+  type Role,
+} from '../../api/_shared/domain';
 import InstallBanner from './InstallBanner';
 
 const ROLE_LABELS: Record<Role, string> = {
   treasurer: 'Treasurer',
   secretary: 'Secretary',
+  president: 'President',
   auditor: 'Auditor',
   super_admin: 'Super admin',
 };
 
 const ROLE_TONES: Record<Role, string> = {
   super_admin: 'pill-teal',
+  president: 'pill-amber',
   treasurer: 'pill-green',
   secretary: 'pill-blue',
   auditor: 'pill-gray',
@@ -29,6 +37,7 @@ type NavIconName =
   | 'settings'
   | 'audit'
   | 'users'
+  | 'load-requests'
   | 'about';
 
 type NavItem = {
@@ -43,6 +52,7 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/members', label: 'Members', icon: 'members' },
   { to: '/loans', label: 'Loans', icon: 'loans' },
   { to: '/finances', label: 'Finances', icon: 'finances' },
+  { to: '/load-requests', label: 'Load Requests', icon: 'load-requests' },
   { to: '/attendance', label: 'Attendance', icon: 'attendance' },
   { to: '/reports', label: 'Reports', icon: 'reports' },
   { to: '/settings', label: 'Settings', icon: 'settings' },
@@ -134,6 +144,14 @@ function NavIcon({ name }: { name: NavIconName }) {
           <path d="M16 5.5a3 3 0 0 1 0 5.8M17 14.5a5 5 0 0 1 3.5 5.5" />
         </svg>
       );
+    case 'load-requests':
+      return (
+        <svg {...props}>
+          <rect x="6" y="2.5" width="12" height="19" rx="2.5" />
+          <path d="M10 18.5h4" />
+          <path d="M12 7v6M9.5 9.5 12 7l2.5 2.5" />
+        </svg>
+      );
     case 'about':
       return (
         <svg {...props}>
@@ -151,11 +169,58 @@ export default function Layout({ children }: { children: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
+  const [pendingLoadRequests, setPendingLoadRequests] = useState(0);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
 
-  const navItems: NavItem[] = canManageUsers(user?.role)
-    ? [...NAV_ITEMS, { to: '/users', label: 'Staff accounts', icon: 'users' }]
-    : NAV_ITEMS;
+  const canReviewLoads = canReviewLoadRequests(user?.role);
+  const navItems: NavItem[] = [
+    ...NAV_ITEMS.filter(
+      (item) => item.to !== '/load-requests' || canAccessLoadRequests(user?.role),
+    ),
+    ...(canManageUsers(user?.role)
+      ? [{ to: '/users', label: 'Staff accounts', icon: 'users' as const }]
+      : []),
+  ];
+
+  useEffect(() => {
+    if (!canReviewLoads || !user?.id) {
+      setPendingLoadRequests(0);
+      return;
+    }
+
+    let cancelled = false;
+    let requestSeq = 0;
+
+    const refreshBadge = async () => {
+      const seq = ++requestSeq;
+      try {
+        const data = await api<{ count: number }>('/api/load-requests/badge');
+        if (cancelled || seq !== requestSeq) return;
+        const count = Number(data.count);
+        setPendingLoadRequests(Number.isFinite(count) && count > 0 ? Math.floor(count) : 0);
+      } catch {
+        // Keep the last known count; the next poll or focus will retry.
+      }
+    };
+
+    void refreshBadge();
+    const interval = window.setInterval(() => void refreshBadge(), 10_000);
+    const onFocus = () => void refreshBadge();
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') void refreshBadge();
+    };
+
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener(LOAD_REQUESTS_CHANGED_EVENT, onFocus);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener(LOAD_REQUESTS_CHANGED_EVENT, onFocus);
+    };
+  }, [canReviewLoads, user?.id]);
 
   useEffect(() => {
     setMenuOpen(false);
@@ -246,6 +311,19 @@ export default function Layout({ children }: { children: ReactNode }) {
             >
               <NavIcon name={item.icon} />
               <span>{item.label}</span>
+              {item.to === '/load-requests' && canReviewLoads && pendingLoadRequests > 0 ? (
+                <span
+                  className="sidebar-badge"
+                  aria-label={`${pendingLoadRequests} pending load request${
+                    pendingLoadRequests === 1 ? '' : 's'
+                  } awaiting approval`}
+                  title={`${pendingLoadRequests} pending load request${
+                    pendingLoadRequests === 1 ? '' : 's'
+                  } awaiting approval`}
+                >
+                  {pendingLoadRequests > 99 ? '99+' : pendingLoadRequests}
+                </span>
+              ) : null}
             </NavLink>
           ))}
           <p className="sidebar-label sidebar-label-secondary">Help</p>

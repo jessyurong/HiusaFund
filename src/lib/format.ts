@@ -51,6 +51,9 @@ const ACTION_LABELS: Record<string, string> = {
   'user.reset_password': 'Reset account password',
   'user.activate': 'Activated staff account',
   'user.deactivate': 'Deactivated staff account',
+  'load_request.create': 'Filed load request',
+  'load_request.approve': 'Approved load request',
+  'load_request.reject': 'Rejected load request',
 };
 
 export function actionLabel(action: string): string {
@@ -66,8 +69,10 @@ export function actionTone(action: string): string {
   ) {
     return 'badge-green';
   }
+  if (action.endsWith('.reject')) return 'badge-red';
   if (action.endsWith('.deactivate') || action === 'user.reset_password') return 'badge-amber';
   if (action === 'auth.login_failed') return 'badge-red';
+  if (action === 'load_request.approve') return 'badge-green';
   if (action.endsWith('.update') || action.endsWith('.reactivate')) return 'badge-blue';
   return 'badge-gray';
 }
