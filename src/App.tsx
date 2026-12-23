@@ -13,6 +13,7 @@ import AttendancePage from './pages/AttendancePage';
 import SettingsPage from './pages/SettingsPage';
 import ReportsPage from './pages/ReportsPage';
 import UserManagementPage from './pages/UserManagementPage';
+import AboutPage from './pages/AboutPage';
 
 function Protected({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
@@ -96,6 +97,14 @@ export default function App() {
             element={
               <Protected>
                 <UserManagementPage />
+              </Protected>
+            }
+          />
+          <Route
+            path="/about"
+            element={
+              <Protected>
+                <AboutPage />
               </Protected>
             }
           />

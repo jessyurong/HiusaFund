@@ -28,7 +28,8 @@ type NavIconName =
   | 'reports'
   | 'settings'
   | 'audit'
-  | 'users';
+  | 'users'
+  | 'about';
 
 type NavItem = {
   to: string;
@@ -131,6 +132,14 @@ function NavIcon({ name }: { name: NavIconName }) {
           <circle cx="10" cy="8" r="3.2" />
           <path d="M4 20a6 6 0 0 1 12 0" />
           <path d="M16 5.5a3 3 0 0 1 0 5.8M17 14.5a5 5 0 0 1 3.5 5.5" />
+        </svg>
+      );
+    case 'about':
+      return (
+        <svg {...props}>
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 11v5" />
+          <path d="M12 7.5h.01" />
         </svg>
       );
   }
@@ -239,6 +248,15 @@ export default function Layout({ children }: { children: ReactNode }) {
               <span>{item.label}</span>
             </NavLink>
           ))}
+          <p className="sidebar-label sidebar-label-secondary">Help</p>
+          <NavLink
+            to="/about"
+            className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}
+            onClick={() => setMenuOpen(false)}
+          >
+            <NavIcon name="about" />
+            <span>About</span>
+          </NavLink>
         </nav>
 
         <div className="sidebar-foot">
