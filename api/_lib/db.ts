@@ -17,13 +17,17 @@ types.setTypeParser(types.builtins.DATE, (v: string) => v);
 const globalAny = globalThis as typeof globalThis & { __hiusaPool?: pg.Pool };
 
 function createPool(): pg.Pool {
+  // Server-only DB connection (Supabase transaction pooler). Never expose this
+  // to the frontend; only server functions/api handlers should import this.
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error('DATABASE_URL is not set');
   return new Pool({
     connectionString: url,
-    max: 10,
+    // Keep small for serverless + Supabase transaction pooler.
+    max: 5,
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 10_000,
+    allowExitOnIdle: true,
   });
 }
 
