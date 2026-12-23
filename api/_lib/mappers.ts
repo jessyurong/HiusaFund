@@ -73,6 +73,8 @@ export interface LoanRequestRow {
   rejection_reason: string | null;
   created_at: Date | string;
   updated_at: Date | string;
+  loan_id?: string | null;
+  loan_no?: string | null;
 }
 
 function toIsoOrNull(value: Date | string | null): string | null {
@@ -103,6 +105,8 @@ export function mapLoanRequest(row: LoanRequestRow): LoanRequest {
     rejectionReason: row.rejection_reason,
     createdAt: toIso(row.created_at),
     updatedAt: toIso(row.updated_at),
+    loanId: row.loan_id ?? null,
+    loanNo: row.loan_no ?? null,
   };
 }
 

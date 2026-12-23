@@ -738,6 +738,7 @@ async function main() {
         termMonths: 3,
         issuedOn: today,
         purpose: 'Sari-sari store',
+        exceptionReason: 'Smoke exception: standard test loan',
         idempotencyKey: 'loan-1',
       },
     });
@@ -1162,6 +1163,7 @@ async function main() {
         termMonths: 3,
         issuedOn: addDays(today, -96),
         purpose: 'Report aging A',
+        exceptionReason: 'Smoke exception: report aging scenario',
         idempotencyKey: 'loan-report-a',
       },
     });
@@ -1176,6 +1178,7 @@ async function main() {
         termMonths: 1,
         issuedOn: addDays(today, -200),
         purpose: 'Report aging B',
+        exceptionReason: 'Smoke exception: report aging scenario',
         idempotencyKey: 'loan-report-b',
       },
     });
@@ -2608,6 +2611,213 @@ async function main() {
       'rejection audit records the approver',
     );
     ok('loan request badge counts and audit trail verified; fund accounting untouched');
+
+    // ---------- issuing loans from requests and exceptions ----------
+    // Small approved request for a clean issuance (funds are tight after L-0001).
+    r = await call('/api/loan-requests', {
+      method: 'POST',
+      cookie: treasurer2Cookie,
+      body: { ...validLoanBody, loanAmountPesos: 1000, termMonths: 1, purpose: 'Request issuance test' },
+    });
+    assert.equal(r.status, 201, 'treasurer files issuance request');
+    const issueRequest = r.json.request;
+    assert.equal(issueRequest.loanAmountCentavos, 100000);
+    r = await call(`/api/loan-requests/${issueRequest.id}`, {
+      method: 'PATCH',
+      cookie,
+      body: { action: 'approve' },
+    });
+    assert.equal(r.status, 200, 'super admin approves issuance request');
+
+    r = await call('/api/loans', {
+      method: 'POST',
+      cookie: treasurer2Cookie,
+      body: {
+        memberId: mariaId,
+        principalPesos: 1000,
+        termMonths: 1,
+        issuedOn: today,
+        purpose: 'Request issuance test',
+        loanRequestId: issueRequest.id,
+        idempotencyKey: 'loan-from-request-1',
+      },
+    });
+    assert.equal(r.status, 201, 'treasurer issues loan from approved request');
+    const fromRequestLoan = r.json.loan;
+    assert.equal(fromRequestLoan.loanRequestId, issueRequest.id);
+    assert.equal(fromRequestLoan.loanRequestNo, issueRequest.requestNo);
+    assert.equal(fromRequestLoan.issuedByName, 'Treasurer Two');
+    assert.equal(fromRequestLoan.exceptionReason, null);
+
+    r = await call(`/api/loan-requests/${issueRequest.id}`, { cookie: presidentCookie });
+    assert.equal(r.status, 200);
+    assert.equal(r.json.request.status, 'FULFILLED');
+    assert.equal(r.json.request.loanId, fromRequestLoan.id);
+    assert.equal(r.json.request.loanNo, fromRequestLoan.loanNo);
+
+    r = await call('/api/loans', {
+      method: 'POST',
+      cookie: treasurer2Cookie,
+      body: {
+        memberId: mariaId,
+        principalPesos: 1000,
+        termMonths: 1,
+        issuedOn: today,
+        purpose: 'Request issuance test',
+        loanRequestId: issueRequest.id,
+        idempotencyKey: 'loan-from-request-2',
+      },
+    });
+    assert.equal(r.status, 409, 'fulfilled request cannot be issued twice');
+
+    // President cannot issue, even from an approved request.
+    r = await call('/api/loans', {
+      method: 'POST',
+      cookie: presidentCookie,
+      body: {
+        memberId: mariaId,
+        principalPesos: 1000,
+        termMonths: 1,
+        issuedOn: today,
+        purpose: 'President issue attempt',
+        loanRequestId: issueRequest.id,
+      },
+    });
+    assert.equal(r.status, 403, 'president cannot issue a loan');
+
+    // Super admin is not a normal issuer either.
+    r = await call('/api/loans', {
+      method: 'POST',
+      cookie,
+      body: {
+        memberId: mariaId,
+        principalPesos: 1000,
+        termMonths: 1,
+        issuedOn: today,
+        purpose: 'Super admin issue attempt',
+        loanRequestId: issueRequest.id,
+      },
+    });
+    assert.equal(r.status, 403, 'super admin cannot issue from a request');
+
+    // Amount/term must match the approved request.
+    r = await call('/api/loan-requests', {
+      method: 'POST',
+      cookie: treasurer2Cookie,
+      body: { ...validLoanBody, loanAmountPesos: 3000, termMonths: 4, purpose: 'Mismatch test' },
+    });
+    assert.equal(r.status, 201, 'treasurer files mismatch request');
+    const mismatchRequest = r.json.request;
+    r = await call(`/api/loan-requests/${mismatchRequest.id}`, {
+      method: 'PATCH',
+      cookie,
+      body: { action: 'approve' },
+    });
+    assert.equal(r.status, 200, 'super admin approves mismatch request');
+
+    r = await call('/api/loans', {
+      method: 'POST',
+      cookie: treasurer2Cookie,
+      body: {
+        memberId: mariaId,
+        principalPesos: 3001,
+        termMonths: 4,
+        issuedOn: today,
+        purpose: 'Mismatch test',
+        loanRequestId: mismatchRequest.id,
+        idempotencyKey: 'loan-mismatch-amount',
+      },
+    });
+    assert.equal(r.status, 400, 'amount must match approved request');
+
+    r = await call('/api/loans', {
+      method: 'POST',
+      cookie: treasurer2Cookie,
+      body: {
+        memberId: mariaId,
+        principalPesos: 3000,
+        termMonths: 5,
+        issuedOn: today,
+        purpose: 'Mismatch test',
+        loanRequestId: mismatchRequest.id,
+        idempotencyKey: 'loan-mismatch-term',
+      },
+    });
+    assert.equal(r.status, 400, 'term must match approved request');
+
+    // Exception requires a reason; super admin can log an exception with a reason.
+    r = await call('/api/loans', {
+      method: 'POST',
+      cookie: treasurer2Cookie,
+      body: {
+        memberId: mariaId,
+        principalPesos: 1000,
+        termMonths: 1,
+        issuedOn: today,
+        purpose: 'No exception reason',
+      },
+    });
+    assert.equal(r.status, 400, 'manual loan requires an exception reason');
+
+    r = await call('/api/loans', {
+      method: 'POST',
+      cookie: treasurer2Cookie,
+      body: {
+        memberId: mariaId,
+        principalPesos: 500,
+        termMonths: 1,
+        issuedOn: today,
+        purpose: 'Exception loan',
+        exceptionReason: 'Member needed cash for a school fee',
+        idempotencyKey: 'loan-exception-1',
+      },
+    });
+    assert.equal(r.status, 201, 'treasurer logs exception loan with reason');
+    const exceptionLoan = r.json.loan;
+    assert.equal(exceptionLoan.loanRequestId, null);
+    assert.equal(exceptionLoan.loanRequestNo, null);
+    assert.equal(exceptionLoan.exceptionReason, 'Member needed cash for a school fee');
+    assert.equal(exceptionLoan.issuedByName, 'Treasurer Two');
+
+    // Request and loan records expose the link and source.
+    r = await call(`/api/loan-requests?status=FULFILLED&scope=all`, { cookie: presidentCookie });
+    assert.equal(r.status, 200);
+    const fulfilled = r.json.requests.find((x: { id: string }) => x.id === issueRequest.id);
+    assert.ok(fulfilled, 'fulfilled request appears in list');
+    assert.equal(fulfilled.status, 'FULFILLED');
+    assert.equal(fulfilled.loanNo, fromRequestLoan.loanNo);
+
+    r = await call(`/api/loans/${fromRequestLoan.id}`, { cookie: treasurer2Cookie });
+    assert.equal(r.status, 200);
+    assert.equal(r.json.loan.loanRequestId, issueRequest.id);
+    assert.equal(r.json.loan.loanRequestNo, issueRequest.requestNo);
+    assert.equal(r.json.loan.issuedByName, 'Treasurer Two');
+
+    r = await call(`/api/loans/${exceptionLoan.id}`, { cookie: treasurer2Cookie });
+    assert.equal(r.status, 200);
+    assert.equal(r.json.loan.loanRequestId, null);
+    assert.equal(r.json.loan.exceptionReason, 'Member needed cash for a school fee');
+
+    r = await call('/api/audit?entityType=loan&limit=100', { cookie });
+    assert.equal(r.status, 200);
+    const loanAudit = r.json.entries as Array<{ action: string; after: Record<string, unknown> | null }>;
+    assert.ok(
+      loanAudit.some((entry) => entry.action === 'loan.create' && entry.after?.source === 'request'),
+      'loan audit records request source',
+    );
+    assert.ok(
+      loanAudit.some((entry) => entry.action === 'loan.create' && entry.after?.source === 'exception'),
+      'loan audit records exception source',
+    );
+    r = await call('/api/audit?entityType=loan_request&limit=100', { cookie });
+    assert.equal(r.status, 200);
+    assert.ok(
+      (r.json.entries as Array<{ action: string }>).some(
+        (entry) => entry.action === 'loan_request.fulfil',
+      ),
+      'fulfilment is audited on the request',
+    );
+    ok('loans issue from requests or logged exceptions; links, roles, mismatches and audit verified');
 
     // Reset password + profile edit + deactivate/reactivate lifecycle.
     r = await call(`/api/users/${secretaryId}`, {

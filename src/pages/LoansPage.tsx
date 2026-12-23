@@ -3,7 +3,15 @@ import { api, ApiError } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { formatDate } from '../lib/format';
 import { formatCentavos } from '../../api/_shared/money';
-import { canManageFinances, type Loan, type Member, type PaymentReceipt, type Settings } from '../../api/_shared/domain';
+import {
+  canIssueLoan,
+  canManageFinances,
+  type Loan,
+  type LoanRequest,
+  type Member,
+  type PaymentReceipt,
+  type Settings,
+} from '../../api/_shared/domain';
 import ContributionModal from '../components/ContributionModal';
 import LoanDetailModal from '../components/LoanDetailModal';
 import NewLoanModal from '../components/NewLoanModal';
@@ -23,9 +31,11 @@ interface Summary {
 export default function LoansPage() {
   const { user } = useAuth();
   const canWrite = canManageFinances(user?.role);
+  const canNewLoan = canIssueLoan(user?.role ?? '') || user?.role === 'super_admin';
 
   const [loans, setLoans] = useState<Loan[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
+  const [approvedRequests, setApprovedRequests] = useState<LoanRequest[]>([]);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [summary, setSummary] = useState<Summary>({
     availableFundsCentavos: 0,
@@ -102,6 +112,21 @@ export default function LoansPage() {
     }
   }, [canWrite]);
 
+  const loadApprovedRequests = useCallback(async () => {
+    if (!canNewLoan) {
+      setApprovedRequests([]);
+      return;
+    }
+    try {
+      const data = await api<{ requests: LoanRequest[] }>(
+        '/api/loan-requests?status=APPROVED&scope=all',
+      );
+      setApprovedRequests(data.requests);
+    } catch {
+      setApprovedRequests([]);
+    }
+  }, [canNewLoan]);
+
   useEffect(() => {
     void loadLoans();
   }, [loadLoans]);
@@ -109,6 +134,10 @@ export default function LoansPage() {
   useEffect(() => {
     void loadMembers();
   }, [loadMembers]);
+
+  useEffect(() => {
+    void loadApprovedRequests();
+  }, [loadApprovedRequests]);
 
   return (
     <div className="page">
@@ -123,7 +152,7 @@ export default function LoansPage() {
                 : `${loans.length} loan${loans.length === 1 ? '' : 's'}`}
           </p>
         </div>
-        {canWrite ? (
+        {canNewLoan ? (
           <div className="btn-row">
             <button
               type="button"
@@ -261,7 +290,7 @@ export default function LoansPage() {
             >
               Clear search and filters
             </button>
-          ) : canWrite ? (
+          ) : canNewLoan ? (
             <p className="muted">
               Record fund contributions first, then issue a loan to an active member.
             </p>
@@ -304,6 +333,13 @@ export default function LoansPage() {
                       {loan.termMonths} mo
                       {loan.nextDueOn ? ` · next due ${formatDate(loan.nextDueOn)}` : ''}
                     </p>
+                    {loan.loanRequestId ? (
+                      <p className="m-meta">From request {loan.loanRequestNo ?? '—'}</p>
+                    ) : loan.exceptionReason ? (
+                      <p className="m-meta" title={loan.exceptionReason}>
+                        Exception — no approved request
+                      </p>
+                    ) : null}
                   </div>
                   <div className="member-side loan-side">
                     <strong className="loan-balance">{formatCentavos(remaining)}</strong>
@@ -345,11 +381,13 @@ export default function LoansPage() {
           members={members}
           settings={settings}
           availableFundsCentavos={summary.availableFundsCentavos}
+          approvedRequests={approvedRequests}
           onClose={() => setShowNewLoan(false)}
           onSaved={(_loan, message) => {
             setShowNewLoan(false);
             setFlash(message);
             void loadLoans();
+            void loadApprovedRequests();
           }}
         />
       ) : null}

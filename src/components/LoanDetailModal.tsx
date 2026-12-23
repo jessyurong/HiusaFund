@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
-import { formatDate } from '../lib/format';
+import { formatDate, formatDateTime } from '../lib/format';
 import { formatCentavos } from '../../api/_shared/money';
 import { canManageFinances, type Loan, type LoanScheduleItem, type Payment, type PaymentReceipt } from '../../api/_shared/domain';
 import Modal from './Modal';
@@ -148,6 +148,24 @@ export default function LoanDetailModal({
               <strong>{formatCentavos(remaining)}</strong>
             </div>
           </div>
+
+          <dl className="kv" style={{ marginTop: 12 }}>
+            <dt>Source</dt>
+            <dd>
+              {loan.loanRequestId ? (
+                <>From request {loan.loanRequestNo ?? '—'}</>
+              ) : loan.exceptionReason ? (
+                <>Exception — no approved request: {loan.exceptionReason}</>
+              ) : (
+                <>Legacy / unlinked</>
+              )}
+            </dd>
+            <dt>Issued by</dt>
+            <dd>
+              {loan.issuedByName ?? '—'}
+              {loan.issuedAt ? ` · ${formatDateTime(loan.issuedAt)}` : ''}
+            </dd>
+          </dl>
 
           {canWrite && loan.status === 'active' && remaining > 0 ? (
             <button

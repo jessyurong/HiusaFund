@@ -8,7 +8,9 @@ import {
   canAccessLoanRequests,
   canCreateLoanRequest,
   canDecideLoanRequest,
+  canIssueLoan,
   canReviewLoanRequests,
+  type Loan,
   type LoanRequest,
   type LoanRequestStatus,
   type Member,
@@ -17,6 +19,7 @@ import {
 } from '../../api/_shared/domain';
 import { LOAN_REQUESTS_CHANGED_EVENT, notifyLoanRequestsChanged } from '../lib/events';
 import Modal from '../components/Modal';
+import IssueLoanModal from '../components/IssueLoanModal';
 import Spinner from '../components/Spinner';
 
 type StatusFilter = 'ALL' | LoanRequestStatus;
@@ -26,12 +29,14 @@ const STATUS_LABELS: Record<LoanRequestStatus, string> = {
   PENDING: 'Pending',
   APPROVED: 'Approved',
   REJECTED: 'Rejected',
+  FULFILLED: 'Fulfilled',
 };
 
 const STATUS_TONES: Record<LoanRequestStatus, string> = {
   PENDING: 'pill-amber',
   APPROVED: 'pill-green',
   REJECTED: 'pill-red',
+  FULFILLED: 'pill-slate',
 };
 
 const ROLE_LABELS: Record<Role, string> = {
@@ -69,6 +74,7 @@ export default function LoanRequestsPage() {
 function LoanRequestsWorkspace({ user }: { user: User }) {
   const canCreate = canCreateLoanRequest(user.role);
   const canReview = canReviewLoanRequests(user.role);
+  const canIssue = canIssueLoan(user.role);
 
   const [requests, setRequests] = useState<LoanRequest[]>([]);
   const [filter, setFilter] = useState<StatusFilter>('ALL');
@@ -81,6 +87,7 @@ function LoanRequestsWorkspace({ user }: { user: User }) {
     request: LoanRequest;
     action: DecisionAction;
   } | null>(null);
+  const [issuing, setIssuing] = useState<LoanRequest | null>(null);
   const requestSeq = useRef(0);
 
   const load = useCallback(async () => {
@@ -147,6 +154,28 @@ function LoanRequestsWorkspace({ user }: { user: User }) {
     setDecision({ request, action });
   };
 
+  const onIssued = (loan: Loan) => {
+    setIssuing(null);
+    setRequests((prev) =>
+      prev.map((item) =>
+        item.id === loan.loanRequestId
+          ? {
+              ...item,
+              status: 'FULFILLED' as const,
+              loanId: loan.loanRequestId ?? null,
+              loanNo: loan.loanRequestNo ?? null,
+            }
+          : item,
+      ),
+    );
+    setFlash(
+      loan.loanRequestNo
+        ? `Loan ${loan.loanNo} issued from loan request ${loan.loanRequestNo}.`
+        : `Loan ${loan.loanNo} issued.`,
+    );
+    notifyLoanRequestsChanged();
+  };
+
   return (
     <div className="page loan-requests-page">
       <div className="page-head">
@@ -174,8 +203,9 @@ function LoanRequestsWorkspace({ user }: { user: User }) {
       </div>
 
       <p className="loan-request-note">
-        Submitting or approving a request records the decision only. It does not issue a loan or
-        move fund cash — the treasurer issues the actual loan separately from the Loans page.
+        Submitting or approving a request records the decision only. The treasurer or
+        secretary issues the actual loan from the approved request; that disburses the loan,
+        builds the schedule, and moves fund cash.
       </p>
 
       {flash ? (
@@ -204,6 +234,7 @@ function LoanRequestsWorkspace({ user }: { user: User }) {
             { value: 'ALL', label: 'All' },
             { value: 'PENDING', label: 'Pending' },
             { value: 'APPROVED', label: 'Approved' },
+            { value: 'FULFILLED', label: 'Fulfilled' },
             { value: 'REJECTED', label: 'Rejected' },
           ] as const
         ).map((option) => (
@@ -310,6 +341,12 @@ function LoanRequestsWorkspace({ user }: { user: User }) {
                       </p>
                     ) : null}
 
+                    {request.status === 'FULFILLED' ? (
+                      <p className="loan-request-hint">
+                        Loan {request.loanNo ?? '—'} has been issued against this request.
+                      </p>
+                    ) : null}
+
                     <div className="loan-request-actions">
                       <button
                         type="button"
@@ -318,6 +355,15 @@ function LoanRequestsWorkspace({ user }: { user: User }) {
                       >
                         Details
                       </button>
+                      {request.status === 'APPROVED' && canIssue ? (
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          onClick={() => setIssuing(request)}
+                        >
+                          Issue loan
+                        </button>
+                      ) : null}
                       {decidable ? (
                         <>
                           <button
@@ -360,6 +406,15 @@ function LoanRequestsWorkspace({ user }: { user: User }) {
           onClose={() => setDetail(null)}
           onApprove={() => openDecision(detail, 'approve')}
           onReject={() => openDecision(detail, 'reject')}
+          onIssue={() => setIssuing(detail)}
+        />
+      ) : null}
+
+      {issuing ? (
+        <IssueLoanModal
+          request={issuing}
+          onClose={() => setIssuing(null)}
+          onIssued={onIssued}
         />
       ) : null}
 
@@ -585,12 +640,14 @@ function DetailsModal({
   onClose,
   onApprove,
   onReject,
+  onIssue,
 }: {
   request: LoanRequest;
   actor: User;
   onClose: () => void;
   onApprove: () => void;
   onReject: () => void;
+  onIssue: () => void;
 }) {
   const pending = request.status === 'PENDING';
   const decidable =
@@ -618,6 +675,11 @@ function DetailsModal({
       onClose={onClose}
       footer={
         <>
+          {request.status === 'APPROVED' && canIssueLoan(actor.role) ? (
+            <button type="button" className="btn btn-primary" onClick={onIssue}>
+              Issue loan
+            </button>
+          ) : null}
           {decidable ? (
             <>
               <button type="button" className="btn btn-danger" onClick={onReject}>
@@ -671,6 +733,16 @@ function DetailsModal({
         <dd>{request.approvedOn ? formatDate(request.approvedOn) : '—'}</dd>
         <dt>Decision time</dt>
         <dd>{request.approvedAt ? formatDateTime(request.approvedAt) : '—'}</dd>
+        {request.status === 'FULFILLED' ? (
+          <>
+            <dt>Issued loan</dt>
+            <dd>
+              {request.loanNo ?? '—'}
+              <br />
+              <span className="muted mono loan-request-id">{request.loanId ?? '—'}</span>
+            </dd>
+          </>
+        ) : null}
         <dt>Rejection reason</dt>
         <dd>{request.rejectionReason ?? '—'}</dd>
         <dt>Last updated</dt>
@@ -681,6 +753,17 @@ function DetailsModal({
       {decidable ? (
         <p className="loan-request-hint">
           Approval records the decision only and does not issue the loan or move fund cash.
+        </p>
+      ) : null}
+      {request.status === 'APPROVED' ? (
+        <p className="loan-request-hint">
+          Approved and ready to issue. The treasurer or secretary can disburse from this
+          request; the amount and term must match.
+        </p>
+      ) : null}
+      {request.status === 'FULFILLED' ? (
+        <p className="loan-request-hint">
+          This request has been fulfilled by the linked loan. It cannot be issued again.
         </p>
       ) : null}
     </Modal>

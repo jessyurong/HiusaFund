@@ -35,11 +35,13 @@ export const LOAN_REQUEST_SELECT = `
          lr.loan_amount_centavos, lr.term_months, lr.purpose, lr.remarks, lr.request_date,
          lr.status, lr.approver_user_id, au.display_name AS approver_name,
          lr.approved_on, lr.approved_at, lr.rejection_reason,
+         lr.loan_id, l.loan_no,
          lr.created_at, lr.updated_at
     FROM loan_requests lr
     JOIN users u ON u.id = lr.requester_user_id
     JOIN members m ON m.id = lr.member_id
     LEFT JOIN users au ON au.id = lr.approver_user_id
+    LEFT JOIN loans l ON l.id = lr.loan_id
 `;
 
 export async function fetchLoanRequest(
@@ -84,7 +86,9 @@ async function listLoanRequests(req: VercelRequest, res: VercelResponse): Promis
     where.push(`lr.status = $${params.length}`);
   }
 
-  if (!canReviewLoanRequests(actor.role)) {
+  const scopeAll = req.query.scope === 'all';
+
+  if (!canReviewLoanRequests(actor.role) && !scopeAll) {
     params.push(actor.id);
     where.push(`lr.requester_user_id = $${params.length}`);
   }

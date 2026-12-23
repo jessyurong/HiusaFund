@@ -34,6 +34,12 @@ interface LoanDetailRow {
   issued_on: string | null;
   maturity_on: string | null;
   void_reason: string | null;
+  loan_request_id: string | null;
+  loan_request_no: string | null;
+  issued_by: string | null;
+  issued_by_name: string | null;
+  issued_at: Date | string | null;
+  exception_reason: string | null;
   created_at: Date | string;
   updated_at: Date | string;
 }
@@ -84,10 +90,13 @@ export default handler(async (req: VercelRequest, res: VercelResponse) => {
 
   const loanRes = await pool.query<LoanDetailRow>(
     `SELECT l.*, m.member_no, m.full_name AS member_name,
-            s.penalty_rate_pct, s.grace_days
+            s.penalty_rate_pct, s.grace_days,
+            lr.request_no AS loan_request_no, iu.display_name AS issued_by_name
        FROM loans l
        JOIN members m ON m.id = l.member_id
        JOIN settings s ON s.id = l.settings_id
+       LEFT JOIN loan_requests lr ON lr.id = l.loan_request_id
+       LEFT JOIN users iu ON iu.id = l.issued_by
       WHERE l.id = $1`,
     [id],
   );
@@ -175,6 +184,12 @@ export default handler(async (req: VercelRequest, res: VercelResponse) => {
     voidReason: r.void_reason,
     createdAt: toIso(r.created_at),
     updatedAt: toIso(r.updated_at),
+    loanRequestId: r.loan_request_id,
+    loanRequestNo: r.loan_request_no ?? null,
+    issuedById: r.issued_by,
+    issuedByName: r.issued_by_name ?? null,
+    issuedAt: r.issued_at ? toIso(r.issued_at) : null,
+    exceptionReason: r.exception_reason ?? null,
   };
 
   const schedule: LoanScheduleItem[] = evaluated.map((s) => ({

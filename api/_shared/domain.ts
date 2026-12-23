@@ -57,12 +57,13 @@ export function canManage(role: Role | null | undefined): boolean {
   return canManageFinances(role);
 }
 
-export type LoanRequestStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+export type LoanRequestStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'FULFILLED';
 
 export const LOAN_REQUEST_STATUS_VALUES: readonly LoanRequestStatus[] = [
   'PENDING',
   'APPROVED',
   'REJECTED',
+  'FULFILLED',
 ];
 
 export interface LoanRequest {
@@ -87,6 +88,8 @@ export interface LoanRequest {
   rejectionReason: string | null;
   createdAt: string;
   updatedAt: string;
+  loanId?: string | null;
+  loanNo?: string | null;
 }
 
 /** Treasurer, secretary, and president may file loan requests for members. */
@@ -118,6 +121,12 @@ export function canDecideLoanRequest(
   if (actor.role === 'super_admin') return true;
   if (actor.role === 'president') return request.requesterRole !== 'president';
   return false;
+}
+
+export const LOAN_ISSUER_ROLES = ['treasurer', 'secretary'] as const;
+
+export function canIssueLoan(role: string): boolean {
+  return LOAN_ISSUER_ROLES.includes(role as (typeof LOAN_ISSUER_ROLES)[number]);
 }
 
 export interface User {
@@ -262,6 +271,12 @@ export interface Loan {
   voidReason: string | null;
   createdAt: string;
   updatedAt: string;
+  loanRequestId?: string | null;
+  loanRequestNo?: string | null;
+  issuedById?: string | null;
+  issuedByName?: string | null;
+  issuedAt?: string | null;
+  exceptionReason?: string | null;
 }
 
 export interface LoanScheduleItem {

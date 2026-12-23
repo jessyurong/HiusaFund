@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../lib/api';
 import { manilaToday } from '../../api/_shared/dates';
 import {
@@ -7,7 +7,7 @@ import {
   computeFlatInterestCentavos,
 } from '../../api/_shared/finance';
 import { formatCentavos, pesosToCentavos } from '../../api/_shared/money';
-import type { Loan, Member, Settings } from '../../api/_shared/domain';
+import type { Loan, LoanRequest, Member, Settings } from '../../api/_shared/domain';
 import Modal from './Modal';
 import { AttendanceBreakdown } from './AttendanceSummaryView';
 
@@ -15,6 +15,7 @@ interface Props {
   members: Member[];
   settings: Settings | null;
   availableFundsCentavos: number;
+  approvedRequests: LoanRequest[];
   onClose: () => void;
   onSaved: (loan: Loan, message: string) => void;
 }
@@ -23,10 +24,14 @@ export default function NewLoanModal({
   members,
   settings,
   availableFundsCentavos,
+  approvedRequests,
   onClose,
   onSaved,
 }: Props) {
   const [idempotencyKey] = useState(() => crypto.randomUUID());
+  const [mode, setMode] = useState<'request' | 'exception'>('exception');
+  const [requestId, setRequestId] = useState('');
+  const [exceptionReason, setExceptionReason] = useState('');
   const [memberId, setMemberId] = useState(members[0]?.id ?? '');
   const [principalPesos, setPrincipalPesos] = useState('');
   const [termMonths, setTermMonths] = useState('3');
@@ -37,6 +42,16 @@ export default function NewLoanModal({
   const submittingRef = useRef(false);
   const selectedMember = members.find((m) => m.id === memberId);
   const attendance = selectedMember?.attendance;
+  const selectedRequest = approvedRequests.find((r) => r.id === requestId) ?? null;
+  const requestLocked = mode === 'request' && Boolean(selectedRequest);
+
+  useEffect(() => {
+    if (!selectedRequest) return;
+    setMemberId(selectedRequest.memberId);
+    setPrincipalPesos(String(Math.round(selectedRequest.loanAmountCentavos / 100) / 100));
+    setTermMonths(String(selectedRequest.termMonths));
+    setPurpose(selectedRequest.purpose);
+  }, [selectedRequest?.id]);
 
   const preview = useMemo(() => {
     if (!settings) return null;
@@ -72,6 +87,14 @@ export default function NewLoanModal({
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (submittingRef.current) return;
+    if (mode === 'request' && !selectedRequest) {
+      setError('Select an approved loan request.');
+      return;
+    }
+    if (mode === 'exception' && !exceptionReason.trim()) {
+      setError('Enter an exception reason.');
+      return;
+    }
     if (!preview) {
       setError('Enter a valid loan amount and a whole-number term from 1 to 60 months.');
       return;
@@ -103,6 +126,9 @@ export default function NewLoanModal({
           issuedOn,
           purpose,
           idempotencyKey,
+          ...(mode === 'request' && selectedRequest
+            ? { loanRequestId: selectedRequest.id }
+            : { exceptionReason: exceptionReason.trim() }),
         },
       });
       onSaved(
@@ -117,7 +143,12 @@ export default function NewLoanModal({
     }
   };
 
-  const blocked = !preview || !preview.eligibility.ok || !attendance?.eligible;
+  const blocked =
+    !preview ||
+    !preview.eligibility.ok ||
+    !attendance?.eligible ||
+    (mode === 'request' && !selectedRequest) ||
+    (mode === 'exception' && !exceptionReason.trim());
 
   return (
     <Modal title="New loan" onClose={onClose}>
@@ -145,9 +176,67 @@ export default function NewLoanModal({
             </span>
           </div>
 
+          <div className="chips" role="group" aria-label="Loan source">
+            <button
+              type="button"
+              className={`chip ${mode === 'request' ? 'chip-on' : ''}`}
+              aria-pressed={mode === 'request'}
+              onClick={() => setMode('request')}
+            >
+              From approved request
+            </button>
+            <button
+              type="button"
+              className={`chip ${mode === 'exception' ? 'chip-on' : ''}`}
+              aria-pressed={mode === 'exception'}
+              onClick={() => setMode('exception')}
+            >
+              Exception
+            </button>
+          </div>
+
+          {mode === 'request' ? (
+            <label className="field">
+              <span>Approved request *</span>
+              <select value={requestId} onChange={(e) => setRequestId(e.target.value)}>
+                <option value="">Select an approved request…</option>
+                {approvedRequests.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.requestNo} — {r.memberName} ({formatCentavos(r.loanAmountCentavos)},{' '}
+                    {r.termMonths} mo)
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <label className="field">
+              <span>Exception reason *</span>
+              <textarea
+                value={exceptionReason}
+                onChange={(e) => setExceptionReason(e.target.value)}
+                maxLength={300}
+                rows={2}
+                placeholder="Why is this loan not tied to an approved request?"
+                required
+              />
+            </label>
+          )}
+
+          {selectedRequest ? (
+            <p className="muted">
+              Issuing from {selectedRequest.requestNo} for {selectedRequest.memberName}. Amount
+              and term are locked to the approval.
+            </p>
+          ) : null}
+
           <label className="field">
             <span>Member *</span>
-            <select value={memberId} onChange={(e) => setMemberId(e.target.value)} required>
+            <select
+              value={memberId}
+              onChange={(e) => setMemberId(e.target.value)}
+              disabled={requestLocked}
+              required
+            >
               {members.map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.memberNo} — {m.fullName}
@@ -185,6 +274,7 @@ export default function NewLoanModal({
                 min="0.01"
                 value={principalPesos}
                 onChange={(e) => setPrincipalPesos(e.target.value)}
+                disabled={requestLocked}
                 placeholder="2000.00"
                 required
                 autoFocus
@@ -200,6 +290,7 @@ export default function NewLoanModal({
                 step="1"
                 value={termMonths}
                 onChange={(e) => setTermMonths(e.target.value)}
+                disabled={requestLocked}
                 required
               />
             </label>
@@ -220,6 +311,7 @@ export default function NewLoanModal({
             <input
               value={purpose}
               onChange={(e) => setPurpose(e.target.value)}
+              disabled={requestLocked}
               placeholder="e.g. Sari-sari store restock"
               maxLength={300}
             />

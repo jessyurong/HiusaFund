@@ -3,7 +3,7 @@ import { forwardedIp, requireRole, requireUser } from '../../_lib/auth';
 import { withTransaction, pool } from '../../_lib/db';
 import { nextNo } from '../../_lib/codes';
 import { writeAudit } from '../../_lib/audit';
-import { badRequest, conflict, isUniqueViolation, notFound } from '../../_lib/errors';
+import { badRequest, conflict, forbidden, isUniqueViolation, notFound } from '../../_lib/errors';
 import { clientIp, handler, json, readBody, requireMethod } from '../../_lib/http';
 import {
   FUND_LOCK_KEY,
@@ -30,7 +30,10 @@ import {
   type InstallmentState,
 } from '../../_shared/finance';
 import { formatCentavos } from '../../_shared/money';
-import type { Loan } from '../../_shared/domain';
+import {
+  canIssueLoan,
+  type Loan,
+} from '../../_shared/domain';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -58,8 +61,25 @@ interface LoanJoinRow {
   issued_on: string | null;
   maturity_on: string | null;
   void_reason: string | null;
+  loan_request_id: string | null;
+  loan_request_no: string | null;
+  issued_by: string | null;
+  issued_by_name: string | null;
+  issued_at: Date | string | null;
+  exception_reason: string | null;
   created_at: Date | string;
   updated_at: Date | string;
+}
+
+interface LoanRequestLockRow {
+  id: string;
+  request_no: string;
+  member_id: string;
+  loan_amount_centavos: number;
+  term_months: number;
+  status: string;
+  approver_user_id: string;
+  approved_at: Date | string;
 }
 
 interface ScheduleDbRow {
@@ -75,6 +95,11 @@ interface ScheduleDbRow {
 }
 
 function toIso(v: Date | string): string {
+  return v instanceof Date ? v.toISOString() : String(v);
+}
+
+function toIsoOrNull(v: Date | string | null): string | null {
+  if (v === null || v === undefined) return null;
   return v instanceof Date ? v.toISOString() : String(v);
 }
 
@@ -135,10 +160,13 @@ async function listLoans(req: VercelRequest, res: VercelResponse): Promise<void>
 
   const { rows } = await pool.query<LoanJoinRow>(
     `SELECT l.*, m.member_no, m.full_name AS member_name,
-            s.penalty_rate_pct, s.grace_days
+            s.penalty_rate_pct, s.grace_days,
+            lr.request_no AS loan_request_no, iu.display_name AS issued_by_name
        FROM loans l
        JOIN members m ON m.id = l.member_id
        JOIN settings s ON s.id = l.settings_id
+       LEFT JOIN loan_requests lr ON lr.id = l.loan_request_id
+       LEFT JOIN users iu ON iu.id = l.issued_by
        ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
       ORDER BY l.created_at DESC, l.loan_no DESC
       LIMIT 200`,
@@ -209,6 +237,12 @@ async function listLoans(req: VercelRequest, res: VercelResponse): Promise<void>
       voidReason: r.void_reason,
       createdAt: toIso(r.created_at),
       updatedAt: toIso(r.updated_at),
+      loanRequestId: r.loan_request_id,
+      loanRequestNo: r.loan_request_no ?? null,
+      issuedById: r.issued_by,
+      issuedByName: r.issued_by_name ?? null,
+      issuedAt: toIsoOrNull(r.issued_at),
+      exceptionReason: r.exception_reason ?? null,
     };
   });
 
@@ -278,10 +312,30 @@ async function listLoans(req: VercelRequest, res: VercelResponse): Promise<void>
   });
 }
 
-// POST /api/loans — treasurer only. Disburses loan, snapshots settings, builds schedule & journal.
+// POST /api/loans — treasurer/secretary issue a loan, either from an approved
+// request or as a logged exception. Super admins may log exceptions only.
 async function createLoan(req: VercelRequest, res: VercelResponse): Promise<void> {
-  const actor = await requireRole(req, ['treasurer', 'super_admin']);
+  const actor = await requireRole(req, ['treasurer', 'secretary', 'super_admin']);
   const body = readBody(req);
+
+  const loanRequestId =
+    typeof body.loanRequestId === 'string' && body.loanRequestId.trim()
+      ? body.loanRequestId.trim()
+      : null;
+  const exceptionReason =
+    typeof body.exceptionReason === 'string' && body.exceptionReason.trim()
+      ? body.exceptionReason.trim()
+      : null;
+
+  if (loanRequestId && !UUID_RE.test(loanRequestId)) {
+    throw badRequest('Select a valid loan request.');
+  }
+  if (loanRequestId && exceptionReason) {
+    throw badRequest('Use either an approved loan request or an exception reason, not both.');
+  }
+  if (loanRequestId && !canIssueLoan(actor.role)) {
+    throw forbidden('Only the treasurer or secretary can issue a loan from a request.');
+  }
 
   const memberId = typeof body.memberId === 'string' ? body.memberId.trim() : '';
   if (!UUID_RE.test(memberId)) throw badRequest('Select a valid member.');
@@ -300,6 +354,31 @@ async function createLoan(req: VercelRequest, res: VercelResponse): Promise<void
     created = await withTransaction(async (tx) => {
       // Serialize fund-balance checks so concurrent loans cannot overdraw cash on hand.
       await tx.query('SELECT pg_advisory_xact_lock($1)', [FUND_LOCK_KEY]);
+
+      let requestRow: LoanRequestLockRow | null = null;
+      if (loanRequestId) {
+        const reqRes = await tx.query<LoanRequestLockRow>(
+          `SELECT id, request_no, member_id, loan_amount_centavos, term_months,
+                  status, approver_user_id, approved_at
+             FROM loan_requests
+            WHERE id = $1
+            FOR UPDATE`,
+          [loanRequestId],
+        );
+        if (!reqRes.rows.length) throw notFound('Loan request not found.');
+        const rq = reqRes.rows[0];
+        if (rq.status !== 'APPROVED') throw conflict('This loan request is not approved.');
+        if (rq.member_id !== memberId) {
+          throw badRequest('This loan request is for a different member.');
+        }
+        if (Number(rq.loan_amount_centavos) !== principalCentavos) {
+          throw badRequest('Loan amount does not match the approved request.');
+        }
+        if (rq.term_months !== termMonths) {
+          throw badRequest('Loan term does not match the approved request.');
+        }
+        requestRow = rq;
+      }
 
     if (idempotencyKey) {
       const dup = await tx.query('SELECT 1 FROM loans WHERE idempotency_key = $1', [idempotencyKey]);
@@ -367,6 +446,10 @@ async function createLoan(req: VercelRequest, res: VercelResponse): Promise<void
       throw badRequest(eligibility.message);
     }
 
+    if (!loanRequestId && !exceptionReason) {
+      throw badRequest('Provide an approved loan request or an exception reason.');
+    }
+
     const interestRatePct = Number(settings.interest_rate_pct);
     const interestCentavos = computeFlatInterestCentavos(principalCentavos, interestRatePct);
     const schedule = buildInstallmentSchedule({
@@ -378,6 +461,9 @@ async function createLoan(req: VercelRequest, res: VercelResponse): Promise<void
     const maturityOn = schedule[schedule.length - 1].dueOn;
     const loanNo = await nextNo(tx, 'loan_no_seq', 'L');
 
+    const approvedBy = requestRow?.approver_user_id ?? null;
+    const approvedAt = requestRow?.approved_at ?? null;
+
     const { rows } = await tx.query<LoanJoinRow>(
       `INSERT INTO loans (
          loan_no, member_id, principal_centavos, purpose, term_months,
@@ -385,11 +471,12 @@ async function createLoan(req: VercelRequest, res: VercelResponse): Promise<void
          outstanding_principal_centavos, outstanding_interest_centavos,
          outstanding_penalty_centavos, total_paid_centavos,
          status, applied_on, issued_on, maturity_on,
-         approved_by, approved_at, idempotency_key
+         approved_by, approved_at, loan_request_id, issued_by, issued_at, exception_reason,
+         idempotency_key
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $3, $8, 0, 0, 'active', $10, $10, $11, $12, now(), $13)
-       RETURNING *, $14::text AS member_no, $15::text AS member_name,
-                 $16::numeric AS penalty_rate_pct, $17::int AS grace_days`,
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $3, $8, 0, 0, 'active', $10, $10, $11, $12, $13, $14, $15, now(), $16, $17)
+       RETURNING *, $18::text AS member_no, $19::text AS member_name,
+                 $20::numeric AS penalty_rate_pct, $21::int AS grace_days`,
       [
         loanNo,
         memberId,
@@ -402,7 +489,11 @@ async function createLoan(req: VercelRequest, res: VercelResponse): Promise<void
         maxLoanCentavos,
         issuedOn,
         maturityOn,
+        approvedBy,
+        approvedAt,
+        loanRequestId,
         actor.id,
+        loanRequestId ? null : exceptionReason,
         idempotencyKey,
         member.member_no,
         member.full_name,
@@ -411,6 +502,27 @@ async function createLoan(req: VercelRequest, res: VercelResponse): Promise<void
       ],
     );
     const loanRow = rows[0];
+
+    if (requestRow) {
+      const fulfil = await tx.query(
+        `UPDATE loan_requests
+            SET status = 'FULFILLED', loan_id = $2, updated_at = now()
+          WHERE id = $1 AND status = 'APPROVED' AND loan_id IS NULL`,
+        [requestRow.id, loanRow.id],
+      );
+      if (!fulfil.rowCount) throw conflict('This loan request was already issued.');
+      await writeAudit(tx, actor, {
+        action: 'loan_request.fulfil',
+        entityType: 'loan_request',
+        entityId: requestRow.id,
+        after: {
+          status: 'FULFILLED',
+          loanId: loanRow.id,
+          loanNo: loanRow.loan_no,
+        },
+        ip: clientIp(req) ?? forwardedIp(req),
+      });
+    }
 
     for (const item of schedule) {
       await tx.query(
@@ -450,6 +562,10 @@ async function createLoan(req: VercelRequest, res: VercelResponse): Promise<void
         issuedOn,
         maturityOn,
         purpose,
+        source: loanRequestId ? 'request' : 'exception',
+        loanRequestId,
+        exceptionReason,
+        approvedBy: requestRow?.approver_user_id ?? null,
         attendance: {
           qualifyingCount: attendance.qualifyingCount,
           requiredCount: attendance.requiredCount,
@@ -511,6 +627,12 @@ async function createLoan(req: VercelRequest, res: VercelResponse): Promise<void
       voidReason: loanRow.void_reason,
       createdAt: toIso(loanRow.created_at),
       updatedAt: toIso(loanRow.updated_at),
+      loanRequestId: loanRow.loan_request_id,
+      loanRequestNo: requestRow?.request_no ?? null,
+      issuedById: loanRow.issued_by,
+      issuedByName: actor.displayName,
+      issuedAt: toIsoOrNull(loanRow.issued_at),
+      exceptionReason: loanRow.exception_reason ?? null,
     };
 
     const newAvailableFunds = await getAvailableFundsCentavos(tx);
