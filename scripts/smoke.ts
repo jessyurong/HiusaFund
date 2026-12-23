@@ -2712,6 +2712,60 @@ async function main() {
     assert.ok(!userAuditText.includes('password_hash'), 'audit never exposes password_hash field');
     ok('self-protections enforced; staff account audit trail recorded without password data');
 
+    // ---------- unified finance history ----------
+    r = await call('/api/finance/history?limit=200', { cookie });
+    assert.equal(r.status, 200, 'finance history is readable by signed-in users');
+    const history = r.json.entries as Array<{
+      id: string;
+      entryNo: string;
+      entryType: string;
+      direction: string;
+      amountCentavos: number;
+      label: string;
+      source: string;
+      occurredOn: string;
+      recordedAt: string;
+    }>;
+    assert.ok(history.length > 0, 'finance history lists journal cash movements');
+    for (const entry of history) {
+      assert.ok(
+        entry.direction === 'addition' || entry.direction === 'deduction',
+        `${entry.entryNo} has a direction`,
+      );
+      assert.ok(entry.amountCentavos > 0, `${entry.entryNo} has a positive amount`);
+      assert.ok(entry.label.length > 0, `${entry.entryNo} has a label`);
+      assert.ok(entry.source.length > 0, `${entry.entryNo} has a source`);
+      assert.ok(!Number.isNaN(Date.parse(entry.recordedAt)), `${entry.entryNo} has a recorded timestamp`);
+      assert.ok(!Number.isNaN(Date.parse(`${entry.occurredOn}T00:00:00Z`)), `${entry.entryNo} has a date`);
+    }
+    assert.ok(
+      history.some((e) => e.entryType === 'opening_balance' && e.direction === 'addition'),
+      'opening balance appears as an addition',
+    );
+    assert.ok(
+      history.some((e) => e.label.startsWith('Expense EXP-') && e.direction === 'deduction'),
+      'operating expenses appear as deductions',
+    );
+    assert.ok(
+      history.some((e) => e.label.startsWith('Patronage PAT-') && e.direction === 'deduction'),
+      'patronage distributions appear as deductions',
+    );
+    assert.ok(
+      history.some((e) => e.label.startsWith('Loan disbursement L-') && e.direction === 'deduction'),
+      'loan disbursements appear as deductions',
+    );
+    assert.ok(
+      history.some((e) => e.label.startsWith('Loan payment RCP-') && e.direction === 'addition'),
+      'loan payments appear as additions',
+    );
+    assert.ok(
+      history.some((e) => e.label.startsWith('Collectible payment CP-') && e.direction === 'addition'),
+      'collectible payments appear as additions',
+    );
+    r = await call('/api/finance/history');
+    assert.equal(r.status, 401, 'finance history requires sign-in');
+    ok('finance history lists every cash addition/deduction with source, label and time');
+
     // ---------- logout ----------
     r = await call('/api/auth/logout', { method: 'POST', cookie });
     assert.equal(r.status, 200);

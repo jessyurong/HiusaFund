@@ -251,7 +251,7 @@ export default function FinanceHistoryDrawer({ onClose }: { onClose: () => void 
             </button>
           ) : (
             <p>
-              {entries.length} {entries.length === 1 ? 'entry' : 'entries'}
+              {visible.length} {visible.length === 1 ? 'entry' : 'entries'}
               {filter !== 'all' ? ` · ${filter === 'addition' ? 'additions' : 'deductions'}` : ''}
             </p>
           )}
