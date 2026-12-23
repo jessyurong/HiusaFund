@@ -537,6 +537,7 @@ textarea {
   cursor: pointer;
   background: var(--gray-soft);
   color: var(--ink);
+  text-decoration: none;
   max-width: 100%;
   white-space: normal;
   overflow-wrap: anywhere;
