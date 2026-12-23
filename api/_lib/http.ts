@@ -27,8 +27,13 @@ export function handler(fn: ApiHandler) {
         json(res, 500, { error: `Server configuration error: ${message}` });
         return;
       }
-      const stack = err instanceof Error ? err.stack : undefined;
-      json(res, 500, { error: `Server error: ${message}`, stack });
+      if (message.includes('password authentication failed') || message.includes('does not exist')) {
+        json(res, 500, {
+          error: 'Database connection failed. Check DATABASE_URL in Vercel and run the database migrations.',
+        });
+        return;
+      }
+      json(res, 500, { error: 'Server error. Please try again.' });
     }
   };
 }

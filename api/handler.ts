@@ -114,9 +114,7 @@ export default async function router(req: VercelRequest, res: VercelResponse): P
     send404(res);
   } catch (err) {
     console.error('[router] request failed:', err);
-    const message = err instanceof Error ? err.message : String(err);
-    const stack = err instanceof Error ? err.stack : undefined;
     res.status(500).setHeader('Content-Type', 'application/json; charset=utf-8');
-    res.end(JSON.stringify({ error: `API error: ${message}`, stack }));
+    res.end(JSON.stringify({ error: 'Server error. Please try again.' }));
   }
 }
