@@ -27,11 +27,12 @@ import * as collectiblesModule from '../api/_routes/collectibles/index';
 import * as collectiblePayModule from '../api/_routes/collectibles/pay';
 import * as monthlyDuesModule from '../api/_routes/collectibles/monthly-dues';
 import * as openingModule from '../api/_routes/fund/opening';
+import * as financeHistoryModule from '../api/_routes/finance/history';
 import * as usersModule from '../api/_routes/users/index';
 import * as userModule from '../api/_routes/users/[id]';
-import * as loadRequestsModule from '../api/_routes/load-requests/index';
-import * as loadRequestModule from '../api/_routes/load-requests/[id]';
-import * as loadRequestBadgeModule from '../api/_routes/load-requests/badge';
+import * as loanRequestsModule from '../api/_routes/loan-requests/index';
+import * as loanRequestModule from '../api/_routes/loan-requests/[id]';
+import * as loanRequestBadgeModule from '../api/_routes/loan-requests/badge';
 
 // The API compiles to CommonJS (api/tsconfig.json) while the repo root is
 // "type": "module"; tsx may hand us the CJS namespace instead of the default
@@ -77,11 +78,12 @@ const collectiblesHandler = toHandler(collectiblesModule);
 const collectiblePayHandler = toHandler(collectiblePayModule);
 const monthlyDuesHandler = toHandler(monthlyDuesModule);
 const openingHandler = toHandler(openingModule);
+const financeHistoryHandler = toHandler(financeHistoryModule);
 const usersHandler = toHandler(usersModule);
 const userHandler = toHandler(userModule);
-const loadRequestsHandler = toHandler(loadRequestsModule);
-const loadRequestHandler = toHandler(loadRequestModule);
-const loadRequestBadgeHandler = toHandler(loadRequestBadgeModule);
+const loanRequestsHandler = toHandler(loanRequestsModule);
+const loanRequestHandler = toHandler(loanRequestModule);
+const loanRequestBadgeHandler = toHandler(loanRequestBadgeModule);
 
 interface Route {
   method: string;
@@ -200,6 +202,7 @@ const routes: Route[] = [
     paramNames: [],
     handler: openingHandler,
   },
+  { method: 'GET', pattern: /^\/api\/finance\/history$/, paramNames: [], handler: financeHistoryHandler },
   {
     method: 'POST',
     pattern: /^\/api\/fund\/opening$/,
@@ -222,33 +225,33 @@ const routes: Route[] = [
   },
   {
     method: 'GET',
-    pattern: /^\/api\/load-requests$/,
+    pattern: /^\/api\/loan-requests$/,
     paramNames: [],
-    handler: loadRequestsHandler,
+    handler: loanRequestsHandler,
   },
   {
     method: 'POST',
-    pattern: /^\/api\/load-requests$/,
+    pattern: /^\/api\/loan-requests$/,
     paramNames: [],
-    handler: loadRequestsHandler,
+    handler: loanRequestsHandler,
   },
   {
     method: 'GET',
-    pattern: /^\/api\/load-requests\/badge$/,
+    pattern: /^\/api\/loan-requests\/badge$/,
     paramNames: [],
-    handler: loadRequestBadgeHandler,
+    handler: loanRequestBadgeHandler,
   },
   {
     method: 'GET',
-    pattern: /^\/api\/load-requests\/([^/]+)$/,
+    pattern: /^\/api\/loan-requests\/([^/]+)$/,
     paramNames: ['id'],
-    handler: loadRequestHandler,
+    handler: loanRequestHandler,
   },
   {
     method: 'PATCH',
-    pattern: /^\/api\/load-requests\/([^/]+)$/,
+    pattern: /^\/api\/loan-requests\/([^/]+)$/,
     paramNames: ['id'],
-    handler: loadRequestHandler,
+    handler: loanRequestHandler,
   },
 ];
 

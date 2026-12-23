@@ -75,7 +75,7 @@ const ROLES = [
   {
     role: 'President',
     tone: 'pill-amber',
-    body: 'Files own load requests and reviews, approves, or rejects other officers’ requests.',
+    body: 'Files loan requests for members and reviews, approves, or rejects other officers’ requests.',
   },
   {
     role: 'Auditor',

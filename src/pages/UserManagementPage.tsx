@@ -16,18 +16,18 @@ const ROLE_META: Record<Role, { label: string; tone: string; description: string
   treasurer: {
     label: 'Treasurer',
     tone: 'pill-green',
-    description: 'Finances, loans, payments, settings, members, attendance, and own load requests.',
+    description: 'Finances, loans, payments, settings, members, attendance, and loan requests.',
   },
   secretary: {
     label: 'Secretary',
     tone: 'pill-blue',
-    description: 'Members, meeting attendance, and own load requests. Read-only on finances.',
+    description: 'Members, meeting attendance, and loan requests. Read-only on finances.',
   },
   president: {
     label: 'President',
     tone: 'pill-amber',
     description:
-      'Files own load requests and reviews, approves, or rejects other officers’ requests. President requests need super admin approval.',
+      'Files loan requests for members and reviews, approves, or rejects other officers’ requests. President requests need super admin approval.',
   },
   auditor: {
     label: 'Auditor',

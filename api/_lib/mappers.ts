@@ -1,7 +1,7 @@
 import type {
   AuditEntry,
-  LoadRequest,
-  LoadRequestStatus,
+  LoanRequest,
+  LoanRequestStatus,
   Member,
   Role,
 } from '../_shared/domain';
@@ -51,19 +51,21 @@ export function memberSnapshot(row: MemberRow): Record<string, unknown> {
   };
 }
 
-export interface LoadRequestRow {
+export interface LoanRequestRow {
   id: string;
   request_no: string;
   requester_user_id: string;
   requester_name: string;
   requester_role: Role;
-  mobile_number: string;
-  network_provider: string;
-  load_amount_centavos: number;
+  member_id: string;
+  member_no: string;
+  member_name: string;
+  loan_amount_centavos: number;
+  term_months: number;
   purpose: string;
   remarks: string | null;
   request_date: string;
-  status: LoadRequestStatus;
+  status: LoanRequestStatus;
   approver_user_id: string | null;
   approver_name: string | null;
   approved_on: string | null;
@@ -78,16 +80,18 @@ function toIsoOrNull(value: Date | string | null): string | null {
   return value instanceof Date ? value.toISOString() : value;
 }
 
-export function mapLoadRequest(row: LoadRequestRow): LoadRequest {
+export function mapLoanRequest(row: LoanRequestRow): LoanRequest {
   return {
     id: row.id,
     requestNo: row.request_no,
     requesterId: row.requester_user_id,
     requesterName: row.requester_name,
     requesterRole: row.requester_role,
-    mobileNumber: row.mobile_number,
-    networkProvider: row.network_provider,
-    loadAmountCentavos: Number(row.load_amount_centavos),
+    memberId: row.member_id,
+    memberNo: row.member_no,
+    memberName: row.member_name,
+    loanAmountCentavos: Number(row.loan_amount_centavos),
+    termMonths: row.term_months,
     purpose: row.purpose,
     remarks: row.remarks,
     requestDate: row.request_date,
@@ -102,15 +106,17 @@ export function mapLoadRequest(row: LoadRequestRow): LoadRequest {
   };
 }
 
-/** Snapshot of load request fields for audit before/after — plain JSON only. */
-export function loadRequestSnapshot(row: LoadRequestRow): Record<string, unknown> {
+/** Snapshot of loan request fields for audit before/after — plain JSON only. */
+export function loanRequestSnapshot(row: LoanRequestRow): Record<string, unknown> {
   return {
     requestNo: row.request_no,
     requesterId: row.requester_user_id,
     requesterName: row.requester_name,
-    mobileNumber: row.mobile_number,
-    networkProvider: row.network_provider,
-    loadAmountCentavos: Number(row.load_amount_centavos),
+    memberId: row.member_id,
+    memberNo: row.member_no,
+    memberName: row.member_name,
+    loanAmountCentavos: Number(row.loan_amount_centavos),
+    termMonths: row.term_months,
     purpose: row.purpose,
     remarks: row.remarks,
     requestDate: row.request_date,

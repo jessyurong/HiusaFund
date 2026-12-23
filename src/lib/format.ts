@@ -51,6 +51,10 @@ const ACTION_LABELS: Record<string, string> = {
   'user.reset_password': 'Reset account password',
   'user.activate': 'Activated staff account',
   'user.deactivate': 'Deactivated staff account',
+  'loan_request.create': 'Filed loan request',
+  'loan_request.approve': 'Approved loan request',
+  'loan_request.reject': 'Rejected loan request',
+  // Audit history written before load requests became loan requests.
   'load_request.create': 'Filed load request',
   'load_request.approve': 'Approved load request',
   'load_request.reject': 'Rejected load request',
@@ -72,7 +76,7 @@ export function actionTone(action: string): string {
   if (action.endsWith('.reject')) return 'badge-red';
   if (action.endsWith('.deactivate') || action === 'user.reset_password') return 'badge-amber';
   if (action === 'auth.login_failed') return 'badge-red';
-  if (action === 'load_request.approve') return 'badge-green';
+  if (action === 'loan_request.approve' || action === 'load_request.approve') return 'badge-green';
   if (action.endsWith('.update') || action.endsWith('.reactivate')) return 'badge-blue';
   return 'badge-gray';
 }

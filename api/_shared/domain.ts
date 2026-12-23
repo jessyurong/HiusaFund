@@ -18,9 +18,9 @@ export const MEMBER_ROLES: readonly Role[] = ['treasurer', 'secretary', 'super_a
 export const ATTENDANCE_ROLES: readonly Role[] = ['treasurer', 'secretary', 'super_admin'];
 export const SETTINGS_ROLES: readonly Role[] = ['treasurer', 'super_admin'];
 export const USER_ADMIN_ROLES: readonly Role[] = ['super_admin'];
-export const LOAD_REQUEST_CREATE_ROLES: readonly Role[] = ['treasurer', 'secretary', 'president'];
-export const LOAD_REQUEST_REVIEW_ROLES: readonly Role[] = ['president', 'super_admin'];
-export const LOAD_REQUEST_ACCESS_ROLES: readonly Role[] = [
+export const LOAN_REQUEST_CREATE_ROLES: readonly Role[] = ['treasurer', 'secretary', 'president'];
+export const LOAN_REQUEST_REVIEW_ROLES: readonly Role[] = ['president', 'super_admin'];
+export const LOAN_REQUEST_ACCESS_ROLES: readonly Role[] = [
   'treasurer',
   'secretary',
   'president',
@@ -57,27 +57,29 @@ export function canManage(role: Role | null | undefined): boolean {
   return canManageFinances(role);
 }
 
-export type LoadRequestStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+export type LoanRequestStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 
-export const LOAD_REQUEST_STATUS_VALUES: readonly LoadRequestStatus[] = [
+export const LOAN_REQUEST_STATUS_VALUES: readonly LoanRequestStatus[] = [
   'PENDING',
   'APPROVED',
   'REJECTED',
 ];
 
-export interface LoadRequest {
+export interface LoanRequest {
   id: string;
   requestNo: string;
   requesterId: string;
   requesterName: string;
   requesterRole: Role;
-  mobileNumber: string;
-  networkProvider: string;
-  loadAmountCentavos: number;
+  memberId: string;
+  memberNo: string;
+  memberName: string;
+  loanAmountCentavos: number;
+  termMonths: number;
   purpose: string;
   remarks: string | null;
   requestDate: string; // YYYY-MM-DD (Asia/Manila)
-  status: LoadRequestStatus;
+  status: LoanRequestStatus;
   approverId: string | null;
   approverName: string | null;
   approvedOn: string | null; // YYYY-MM-DD (Asia/Manila)
@@ -87,28 +89,28 @@ export interface LoadRequest {
   updatedAt: string;
 }
 
-/** Treasurer, secretary, and president may file their own load requests. */
-export function canCreateLoadRequest(role: Role | null | undefined): boolean {
+/** Treasurer, secretary, and president may file loan requests for members. */
+export function canCreateLoanRequest(role: Role | null | undefined): boolean {
   return role === 'treasurer' || role === 'secretary' || role === 'president';
 }
 
-/** President and super admin can review, approve, or reject load requests. */
-export function canReviewLoadRequests(role: Role | null | undefined): boolean {
+/** President and super admin can review, approve, or reject loan requests. */
+export function canReviewLoanRequests(role: Role | null | undefined): boolean {
   return role === 'president' || role === 'super_admin';
 }
 
-/** Roles that can open the Load Requests workspace. */
-export function canAccessLoadRequests(role: Role | null | undefined): boolean {
+/** Roles that can open the Loan Requests workspace. */
+export function canAccessLoanRequests(role: Role | null | undefined): boolean {
   return (
     role === 'treasurer' || role === 'secretary' || role === 'president' || role === 'super_admin'
   );
 }
 
 /**
- * Whether an actor may review/decide a load request.
+ * Whether an actor may review/decide a loan request.
  * No self-approval; president requests require super admin approval.
  */
-export function canDecideLoadRequest(
+export function canDecideLoanRequest(
   actor: { id: string; role: Role },
   request: { requesterId: string; requesterRole: Role },
 ): boolean {
@@ -448,6 +450,23 @@ export interface OpeningBalance {
   createdBy: string | null;
   createdByName?: string | null;
   createdAt: string;
+}
+
+export interface FinanceHistoryEntry {
+  id: string;
+  entryNo: string;
+  direction: 'addition' | 'deduction';
+  amountCentavos: number;
+  label: string;
+  source: string;
+  detail: string | null;
+  method: PaymentMethod | null;
+  reference: string | null;
+  note: string | null;
+  occurredOn: string;
+  recordedAt: string;
+  recordedBy: string;
+  entryType: string;
 }
 
 export interface ApiErrorBody {

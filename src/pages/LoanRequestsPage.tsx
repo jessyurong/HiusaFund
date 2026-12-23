@@ -5,29 +5,30 @@ import { formatDate, formatDateTime } from '../lib/format';
 import { formatCentavos } from '../../api/_shared/money';
 import { manilaToday } from '../../api/_shared/dates';
 import {
-  canAccessLoadRequests,
-  canCreateLoadRequest,
-  canDecideLoadRequest,
-  canReviewLoadRequests,
-  type LoadRequest,
-  type LoadRequestStatus,
+  canAccessLoanRequests,
+  canCreateLoanRequest,
+  canDecideLoanRequest,
+  canReviewLoanRequests,
+  type LoanRequest,
+  type LoanRequestStatus,
+  type Member,
   type Role,
   type User,
 } from '../../api/_shared/domain';
-import { LOAD_REQUESTS_CHANGED_EVENT, notifyLoadRequestsChanged } from '../lib/events';
+import { LOAN_REQUESTS_CHANGED_EVENT, notifyLoanRequestsChanged } from '../lib/events';
 import Modal from '../components/Modal';
 import Spinner from '../components/Spinner';
 
-type StatusFilter = 'ALL' | LoadRequestStatus;
+type StatusFilter = 'ALL' | LoanRequestStatus;
 type DecisionAction = 'approve' | 'reject';
 
-const STATUS_LABELS: Record<LoadRequestStatus, string> = {
+const STATUS_LABELS: Record<LoanRequestStatus, string> = {
   PENDING: 'Pending',
   APPROVED: 'Approved',
   REJECTED: 'Rejected',
 };
 
-const STATUS_TONES: Record<LoadRequestStatus, string> = {
+const STATUS_TONES: Record<LoanRequestStatus, string> = {
   PENDING: 'pill-amber',
   APPROVED: 'pill-green',
   REJECTED: 'pill-red',
@@ -41,45 +42,43 @@ const ROLE_LABELS: Record<Role, string> = {
   auditor: 'Auditor',
 };
 
-const NETWORK_SUGGESTIONS = ['Globe', 'TM', 'Smart', 'TNT', 'DITO', 'GOMO', 'Sun'];
-
 function errorText(err: unknown, fallback: string): string {
   return err instanceof ApiError ? err.message : fallback;
 }
 
-export default function LoadRequestsPage() {
+export default function LoanRequestsPage() {
   const { user } = useAuth();
-  if (!user || !canAccessLoadRequests(user.role)) {
+  if (!user || !canAccessLoanRequests(user.role)) {
     return (
       <div className="page">
         <div className="page-head">
           <div>
-            <h1>Load Requests</h1>
+            <h1>Loan Requests</h1>
             <p className="page-sub">Request and approval workspace for officers</p>
           </div>
         </div>
         <div className="card empty">
-          <p>Load Requests are available to officers with load-request access.</p>
+          <p>Loan Requests are available to officers with loan-request access.</p>
         </div>
       </div>
     );
   }
-  return <LoadRequestsWorkspace user={user} />;
+  return <LoanRequestsWorkspace user={user} />;
 }
 
-function LoadRequestsWorkspace({ user }: { user: User }) {
-  const canCreate = canCreateLoadRequest(user.role);
-  const canReview = canReviewLoadRequests(user.role);
+function LoanRequestsWorkspace({ user }: { user: User }) {
+  const canCreate = canCreateLoanRequest(user.role);
+  const canReview = canReviewLoanRequests(user.role);
 
-  const [requests, setRequests] = useState<LoadRequest[]>([]);
+  const [requests, setRequests] = useState<LoanRequest[]>([]);
   const [filter, setFilter] = useState<StatusFilter>('ALL');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
-  const [detail, setDetail] = useState<LoadRequest | null>(null);
+  const [detail, setDetail] = useState<LoanRequest | null>(null);
   const [decision, setDecision] = useState<{
-    request: LoadRequest;
+    request: LoanRequest;
     action: DecisionAction;
   } | null>(null);
   const requestSeq = useRef(0);
@@ -90,15 +89,15 @@ function LoadRequestsWorkspace({ user }: { user: User }) {
     try {
       const qs = new URLSearchParams();
       if (filter !== 'ALL') qs.set('status', filter);
-      const data = await api<{ requests: LoadRequest[] }>(
-        `/api/load-requests${qs.toString() ? `?${qs}` : ''}`,
+      const data = await api<{ requests: LoanRequest[] }>(
+        `/api/loan-requests${qs.toString() ? `?${qs}` : ''}`,
       );
       if (seq !== requestSeq.current) return;
       setRequests(data.requests);
       setError(null);
     } catch (err) {
       if (seq !== requestSeq.current) return;
-      setError(errorText(err, 'Failed to load load requests.'));
+      setError(errorText(err, 'Failed to load loan requests.'));
     } finally {
       if (seq === requestSeq.current) setLoading(false);
     }
@@ -111,10 +110,10 @@ function LoadRequestsWorkspace({ user }: { user: User }) {
   useEffect(() => {
     const refresh = () => void load();
     window.addEventListener('focus', refresh);
-    window.addEventListener(LOAD_REQUESTS_CHANGED_EVENT, refresh);
+    window.addEventListener(LOAN_REQUESTS_CHANGED_EVENT, refresh);
     return () => {
       window.removeEventListener('focus', refresh);
-      window.removeEventListener(LOAD_REQUESTS_CHANGED_EVENT, refresh);
+      window.removeEventListener(LOAN_REQUESTS_CHANGED_EVENT, refresh);
     };
   }, [load]);
 
@@ -124,40 +123,40 @@ function LoadRequestsWorkspace({ user }: { user: User }) {
     return () => window.clearTimeout(timer);
   }, [flash]);
 
-  const onCreated = (request: LoadRequest) => {
+  const onCreated = (request: LoanRequest) => {
     setShowCreate(false);
-    setFlash(`Load request ${request.requestNo} submitted for approval.`);
+    setFlash(`Loan request ${request.requestNo} submitted for approval.`);
     if (filter !== 'ALL') setFilter('ALL');
-    notifyLoadRequestsChanged();
+    notifyLoanRequestsChanged();
   };
 
-  const onDecided = (updated: LoadRequest) => {
+  const onDecided = (updated: LoanRequest) => {
     setDecision(null);
     setDetail(null);
     setRequests((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
     setFlash(
       updated.status === 'APPROVED'
-        ? `Load request ${updated.requestNo} approved.`
-        : `Load request ${updated.requestNo} rejected.`,
+        ? `Loan request ${updated.requestNo} approved.`
+        : `Loan request ${updated.requestNo} rejected.`,
     );
-    notifyLoadRequestsChanged();
+    notifyLoanRequestsChanged();
   };
 
-  const openDecision = (request: LoadRequest, action: DecisionAction) => {
+  const openDecision = (request: LoanRequest, action: DecisionAction) => {
     setDetail(null);
     setDecision({ request, action });
   };
 
   return (
-    <div className="page load-requests-page">
+    <div className="page loan-requests-page">
       <div className="page-head">
         <div>
-          <h1>Load Requests</h1>
+          <h1>Loan Requests</h1>
           <p className="page-sub">
             {loading && requests.length === 0
               ? 'Loading…'
               : error && requests.length === 0
-                ? 'Could not load load requests'
+                ? 'Could not load loan requests'
                 : `${requests.length} request${requests.length === 1 ? '' : 's'} — ${
                     canReview ? 'all officer requests' : 'your own requests'
                   }`}
@@ -174,9 +173,9 @@ function LoadRequestsWorkspace({ user }: { user: User }) {
         ) : null}
       </div>
 
-      <p className="load-request-note">
-        Submitting or approving a request records the decision only. It does not disburse load or
-        deduct fund cash — actual disbursement is recorded separately.
+      <p className="loan-request-note">
+        Submitting or approving a request records the decision only. It does not issue a loan or
+        move fund cash — the treasurer issues the actual loan separately from the Loans page.
       </p>
 
       {flash ? (
@@ -199,7 +198,7 @@ function LoadRequestsWorkspace({ user }: { user: User }) {
         </div>
       ) : null}
 
-      <div className="chips" role="group" aria-label="Filter load requests by status">
+      <div className="chips" role="group" aria-label="Filter loan requests by status">
         {(
           [
             { value: 'ALL', label: 'All' },
@@ -222,16 +221,16 @@ function LoadRequestsWorkspace({ user }: { user: User }) {
 
       {loading && requests.length === 0 ? (
         <div className="card center" aria-busy="true">
-          <Spinner label="Loading load requests…" />
+          <Spinner label="Loading loan requests…" />
         </div>
       ) : error && requests.length === 0 ? null : requests.length === 0 ? (
         <div className="card empty">
           <p>
             {filter === 'ALL'
               ? canCreate
-                ? 'No load requests filed yet.'
-                : 'No load requests awaiting review.'
-              : `No ${STATUS_LABELS[filter].toLowerCase()} load requests.`}
+                ? 'No loan requests filed yet.'
+                : 'No loan requests awaiting review.'
+              : `No ${STATUS_LABELS[filter].toLowerCase()} loan requests.`}
           </p>
           {canCreate && filter === 'ALL' ? (
             <button
@@ -247,15 +246,15 @@ function LoadRequestsWorkspace({ user }: { user: User }) {
         <>
           {loading ? (
             <p className="loading-note" role="status">
-              Refreshing load requests…
+              Refreshing loan requests…
             </p>
           ) : null}
-          <ul className="load-request-list" aria-busy={loading}>
+          <ul className="loan-request-list" aria-busy={loading}>
             {requests.map((request) => {
               const pending = request.status === 'PENDING';
               const decidable =
                 pending &&
-                canDecideLoadRequest(
+                canDecideLoanRequest(
                   { id: user.id, role: user.role },
                   { requesterId: request.requesterId, requesterRole: request.requesterRole },
                 );
@@ -265,55 +264,53 @@ function LoadRequestsWorkspace({ user }: { user: User }) {
 
               return (
                 <li key={request.id}>
-                  <article className="load-request-card">
-                    <div className="load-request-top">
-                      <div className="load-request-main">
-                        <div className="load-request-id-row">
-                          <span className="load-request-no">{request.requestNo}</span>
+                  <article className="loan-request-card">
+                    <div className="loan-request-top">
+                      <div className="loan-request-main">
+                        <div className="loan-request-id-row">
+                          <span className="loan-request-no">{request.requestNo}</span>
                           <span className={`pill ${STATUS_TONES[request.status]}`}>
                             {STATUS_LABELS[request.status]}
                           </span>
                         </div>
                         <h2>
-                          {request.requesterName}{' '}
-                          <span className="load-request-role">
-                            · {ROLE_LABELS[request.requesterRole]}
-                          </span>
+                          {request.memberName}{' '}
+                          <span className="loan-request-role">· {request.memberNo}</span>
                         </h2>
-                        <p className="load-request-purpose">{request.purpose}</p>
+                        <p className="loan-request-purpose">{request.purpose}</p>
                       </div>
-                      <strong className="load-request-amount">
-                        {formatCentavos(request.loadAmountCentavos)}
+                      <strong className="loan-request-amount">
+                        {formatCentavos(request.loanAmountCentavos)}
                       </strong>
                     </div>
 
-                    <div className="load-request-meta">
+                    <div className="loan-request-meta">
                       <span>
-                        <span className="load-request-meta-label">Mobile</span>{' '}
-                        {request.mobileNumber}
+                        <span className="loan-request-meta-label">Term</span>{' '}
+                        {request.termMonths} month{request.termMonths === 1 ? '' : 's'}
                       </span>
                       <span>
-                        <span className="load-request-meta-label">Network</span>{' '}
-                        {request.networkProvider}
+                        <span className="loan-request-meta-label">Filed by</span>{' '}
+                        {request.requesterName}
                       </span>
                       <span>
-                        <span className="load-request-meta-label">Request date</span>{' '}
+                        <span className="loan-request-meta-label">Request date</span>{' '}
                         {formatDate(request.requestDate)}
                       </span>
                     </div>
 
                     {ownPending ? (
-                      <p className="load-request-hint">
+                      <p className="loan-request-hint">
                         Awaiting approval from another authorized officer — you cannot approve your
                         own request.
                       </p>
                     ) : waitingOnSuperAdmin ? (
-                      <p className="load-request-hint">
-                        President load requests require super admin approval.
+                      <p className="loan-request-hint">
+                        President loan requests require super admin approval.
                       </p>
                     ) : null}
 
-                    <div className="load-request-actions">
+                    <div className="loan-request-actions">
                       <button
                         type="button"
                         className="btn btn-ghost btn-sm"
@@ -385,11 +382,13 @@ function CreateRequestModal({
 }: {
   user: User;
   onClose: () => void;
-  onCreated: (request: LoadRequest) => void;
+  onCreated: (request: LoanRequest) => void;
 }) {
-  const [mobileNumber, setMobileNumber] = useState('');
-  const [networkProvider, setNetworkProvider] = useState('');
-  const [loadAmount, setLoadAmount] = useState('');
+  const [members, setMembers] = useState<Member[]>([]);
+  const [membersError, setMembersError] = useState<string | null>(null);
+  const [memberId, setMemberId] = useState('');
+  const [loanAmount, setLoanAmount] = useState('');
+  const [termMonths, setTermMonths] = useState('');
   const [purpose, setPurpose] = useState('');
   const [remarks, setRemarks] = useState('');
   const [requestDate, setRequestDate] = useState(manilaToday());
@@ -397,31 +396,39 @@ function CreateRequestModal({
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
 
+  useEffect(() => {
+    let cancelled = false;
+    api<{ members: Member[] }>('/api/members?status=active&limit=200')
+      .then((data) => {
+        if (!cancelled) setMembers(data.members);
+      })
+      .catch((err) => {
+        if (!cancelled) setMembersError(errorText(err, 'Could not load members.'));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (submitting.current) return;
     setError(null);
 
-    const mobile = mobileNumber.trim();
-    const network = networkProvider.trim();
-    const amount = loadAmount.trim();
+    const amount = loanAmount.trim();
+    const term = termMonths.trim();
     const cleanPurpose = purpose.trim();
 
-    if (!/^[0-9+\-\s()]{7,20}$/.test(mobile)) {
-      setError('Enter a valid mobile number (digits, spaces, +, -, and () only).');
-      return;
-    }
-    const digits = mobile.replace(/\D/g, '');
-    if (digits.length < 7 || digits.length > 15) {
-      setError('Enter a valid mobile number (7–15 digits).');
-      return;
-    }
-    if (!network) {
-      setError('Network provider is required.');
+    if (!memberId) {
+      setError('Choose the member requesting the loan.');
       return;
     }
     if (!/^\d+(\.\d{1,2})?$/.test(amount) || Number(amount) <= 0) {
-      setError('Load amount must be greater than zero with up to 2 decimal places.');
+      setError('Loan amount must be greater than zero with up to 2 decimal places.');
+      return;
+    }
+    if (!/^\d+$/.test(term) || Number(term) < 1 || Number(term) > 60) {
+      setError('Term must be a whole number of months between 1 and 60.');
       return;
     }
     if (!cleanPurpose) {
@@ -436,12 +443,12 @@ function CreateRequestModal({
     submitting.current = true;
     setBusy(true);
     try {
-      const data = await api<{ request: LoadRequest }>('/api/load-requests', {
+      const data = await api<{ request: LoanRequest }>('/api/loan-requests', {
         method: 'POST',
         body: {
-          mobileNumber: mobile,
-          networkProvider: network,
-          loadAmountPesos: amount,
+          memberId,
+          loanAmountPesos: amount,
+          termMonths: Number(term),
           purpose: cleanPurpose,
           remarks: remarks.trim() || undefined,
           requestDate,
@@ -449,7 +456,7 @@ function CreateRequestModal({
       });
       onCreated(data.request);
     } catch (err) {
-      setError(errorText(err, 'Could not submit the load request.'));
+      setError(errorText(err, 'Could not submit the loan request.'));
     } finally {
       submitting.current = false;
       setBusy(false);
@@ -457,80 +464,79 @@ function CreateRequestModal({
   };
 
   return (
-    <Modal title="Create load request" onClose={onClose}>
+    <Modal title="Create loan request" onClose={onClose}>
       {error ? (
         <div className="banner banner-error" role="alert">
           {error}
         </div>
       ) : null}
       <form className="stack" onSubmit={submit}>
-        <div className="load-request-requester-box">
+        <div className="loan-request-requester-box">
           <div>
-            <span className="load-request-meta-label">Requester ID</span>
+            <span className="loan-request-meta-label">Requester ID</span>
             <span className="mono">{user.id}</span>
           </div>
           <div>
-            <span className="load-request-meta-label">Requester name</span>
+            <span className="loan-request-meta-label">Requester name</span>
             <span>{user.displayName}</span>
           </div>
         </div>
 
-        <div className="field-row">
-          <label className="field">
-            <span>Mobile number *</span>
-            <input
-              type="tel"
-              inputMode="tel"
-              autoComplete="tel"
-              value={mobileNumber}
-              onChange={(e) => setMobileNumber(e.target.value)}
-              maxLength={30}
-              placeholder="e.g. 09171234567"
-              required
-              autoFocus
-            />
-          </label>
-          <label className="field">
-            <span>Network provider *</span>
-            <input
-              value={networkProvider}
-              onChange={(e) => setNetworkProvider(e.target.value)}
-              list="load-network-providers"
-              maxLength={60}
-              placeholder="e.g. Globe, Smart, DITO"
-              required
-            />
-            <datalist id="load-network-providers">
-              {NETWORK_SUGGESTIONS.map((provider) => (
-                <option key={provider} value={provider} />
-              ))}
-            </datalist>
-          </label>
-        </div>
+        <label className="field">
+          <span>Member *</span>
+          <select
+            value={memberId}
+            onChange={(e) => setMemberId(e.target.value)}
+            required
+            autoFocus
+          >
+            <option value="">
+              {membersError ?? 'Choose a member…'}
+            </option>
+            {members.map((member) => (
+              <option key={member.id} value={member.id}>
+                {member.memberNo} · {member.fullName}
+              </option>
+            ))}
+          </select>
+        </label>
 
         <div className="field-row">
           <label className="field">
-            <span>Load amount (₱) *</span>
+            <span>Loan amount (₱) *</span>
             <input
               type="text"
               inputMode="decimal"
-              value={loadAmount}
-              onChange={(e) => setLoadAmount(e.target.value)}
+              value={loanAmount}
+              onChange={(e) => setLoanAmount(e.target.value)}
               maxLength={20}
-              placeholder="e.g. 50"
+              placeholder="e.g. 5000"
               required
             />
           </label>
           <label className="field">
-            <span>Request date *</span>
+            <span>Term (months) *</span>
             <input
-              type="date"
-              value={requestDate}
-              onChange={(e) => setRequestDate(e.target.value)}
+              type="text"
+              inputMode="numeric"
+              value={termMonths}
+              onChange={(e) => setTermMonths(e.target.value)}
+              maxLength={2}
+              placeholder="e.g. 6"
               required
             />
           </label>
         </div>
+
+        <label className="field">
+          <span>Request date *</span>
+          <input
+            type="date"
+            value={requestDate}
+            onChange={(e) => setRequestDate(e.target.value)}
+            required
+          />
+        </label>
 
         <label className="field">
           <span>Purpose *</span>
@@ -539,7 +545,7 @@ function CreateRequestModal({
             onChange={(e) => setPurpose(e.target.value)}
             maxLength={300}
             rows={2}
-            placeholder="Why is this load needed?"
+            placeholder="Why does the member need this loan?"
             required
           />
         </label>
@@ -580,7 +586,7 @@ function DetailsModal({
   onApprove,
   onReject,
 }: {
-  request: LoadRequest;
+  request: LoanRequest;
   actor: User;
   onClose: () => void;
   onApprove: () => void;
@@ -589,7 +595,7 @@ function DetailsModal({
   const pending = request.status === 'PENDING';
   const decidable =
     pending &&
-    canDecideLoadRequest(
+    canDecideLoanRequest(
       { id: actor.id, role: actor.role },
       { requesterId: request.requesterId, requesterRole: request.requesterRole },
     );
@@ -600,7 +606,7 @@ function DetailsModal({
       pendingNote =
         'You cannot approve or reject your own request. Another authorized officer must decide it.';
     } else if (request.requesterRole === 'president') {
-      pendingNote = 'President load requests require super admin approval.';
+      pendingNote = 'President loan requests require super admin approval.';
     } else {
       pendingNote = 'Awaiting review by an authorized approver.';
     }
@@ -608,7 +614,7 @@ function DetailsModal({
 
   return (
     <Modal
-      title={`Load request ${request.requestNo}`}
+      title={`Loan request ${request.requestNo}`}
       onClose={onClose}
       footer={
         <>
@@ -635,22 +641,26 @@ function DetailsModal({
             {STATUS_LABELS[request.status]}
           </span>
         </dd>
-        <dt>Requester</dt>
+        <dt>Member</dt>
         <dd>
-          {request.requesterName} · {ROLE_LABELS[request.requesterRole]}
+          {request.memberName}
           <br />
-          <span className="muted mono load-request-id">{request.requesterId}</span>
+          <span className="muted mono loan-request-id">{request.memberNo}</span>
         </dd>
-        <dt>Mobile number</dt>
-        <dd>{request.mobileNumber}</dd>
-        <dt>Network provider</dt>
-        <dd>{request.networkProvider}</dd>
-        <dt>Load amount</dt>
-        <dd>{formatCentavos(request.loadAmountCentavos)}</dd>
+        <dt>Loan amount</dt>
+        <dd>{formatCentavos(request.loanAmountCentavos)}</dd>
+        <dt>Term</dt>
+        <dd>{request.termMonths} month{request.termMonths === 1 ? '' : 's'}</dd>
         <dt>Purpose</dt>
         <dd>{request.purpose}</dd>
         <dt>Remarks</dt>
         <dd>{request.remarks ?? '—'}</dd>
+        <dt>Requester</dt>
+        <dd>
+          {request.requesterName} · {ROLE_LABELS[request.requesterRole]}
+          <br />
+          <span className="muted mono loan-request-id">{request.requesterId}</span>
+        </dd>
         <dt>Request date</dt>
         <dd>{formatDate(request.requestDate)}</dd>
         <dt>Filed at</dt>
@@ -667,10 +677,10 @@ function DetailsModal({
         <dd>{formatDateTime(request.updatedAt)}</dd>
       </dl>
 
-      {pendingNote ? <p className="load-request-hint">{pendingNote}</p> : null}
+      {pendingNote ? <p className="loan-request-hint">{pendingNote}</p> : null}
       {decidable ? (
-        <p className="load-request-hint">
-          Approval records the decision only and does not disburse load or deduct fund cash.
+        <p className="loan-request-hint">
+          Approval records the decision only and does not issue the loan or move fund cash.
         </p>
       ) : null}
     </Modal>
@@ -683,10 +693,10 @@ function DecisionModal({
   onClose,
   onDecided,
 }: {
-  request: LoadRequest;
+  request: LoanRequest;
   action: DecisionAction;
   onClose: () => void;
-  onDecided: (request: LoadRequest) => void;
+  onDecided: (request: LoanRequest) => void;
 }) {
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -708,7 +718,7 @@ function DecisionModal({
     submitting.current = true;
     setBusy(true);
     try {
-      const data = await api<{ request: LoadRequest }>(`/api/load-requests/${request.id}`, {
+      const data = await api<{ request: LoanRequest }>(`/api/loan-requests/${request.id}`, {
         method: 'PATCH',
         body: approving
           ? { action: 'approve' }
@@ -719,7 +729,7 @@ function DecisionModal({
       setError(
         errorText(
           err,
-          approving ? 'Could not approve the load request.' : 'Could not reject the load request.',
+          approving ? 'Could not approve the loan request.' : 'Could not reject the loan request.',
         ),
       );
     } finally {
@@ -740,24 +750,25 @@ function DecisionModal({
       ) : null}
       <form className="stack" onSubmit={submit}>
         <div className="preview-box">
-          <div className="load-request-top">
-            <div className="load-request-main">
-              <strong>{request.requesterName}</strong>
-              <p className="load-request-hint">
-                {request.networkProvider} · {request.mobileNumber}
+          <div className="loan-request-top">
+            <div className="loan-request-main">
+              <strong>{request.memberName}</strong>
+              <p className="loan-request-hint">
+                {request.memberNo} · {request.termMonths} month
+                {request.termMonths === 1 ? '' : 's'}
               </p>
             </div>
-            <strong className="load-request-amount">
-              {formatCentavos(request.loadAmountCentavos)}
+            <strong className="loan-request-amount">
+              {formatCentavos(request.loanAmountCentavos)}
             </strong>
           </div>
-          <p className="load-request-hint">{request.purpose}</p>
+          <p className="loan-request-hint">{request.purpose}</p>
         </div>
 
         {approving ? (
-          <p className="load-request-hint">
-            Confirm approval of this load request. Approval records the decision only — it does not
-            disburse load or deduct fund cash.
+          <p className="loan-request-hint">
+            Confirm approval of this loan request. Approval records the decision only — it does not
+            issue the loan or move fund cash.
           </p>
         ) : (
           <label className="field">

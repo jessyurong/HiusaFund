@@ -2166,7 +2166,7 @@ async function main() {
     assert.equal(r.status, 200, 'secretary can read audit trail');
     ok('secretary writes members/attendance; blocked from finance writes and user management');
 
-    // ---------- load requests and approval workflow ----------
+    // ---------- loan requests and approval workflow ----------
     const financialCountsBefore = await sql.query<{
       entries: number;
       lines: number;
@@ -2183,66 +2183,68 @@ async function main() {
               (SELECT count(*)::int FROM expenses) AS expenses`,
     );
 
-    const validLoadBody = {
-      mobileNumber: '09171234567',
-      networkProvider: 'Globe',
-      loadAmountPesos: 50,
-      purpose: 'Coordination load',
+    const validLoanBody = {
+      memberId: mariaId,
+      loanAmountPesos: 5000,
+      termMonths: 6,
+      purpose: 'Working capital',
       remarks: 'Urgent',
       requestDate: today,
     };
 
-    r = await call('/api/load-requests');
-    assert.equal(r.status, 401, 'load requests require sign-in');
-    r = await call('/api/load-requests', { cookie: auditorCookie });
-    assert.equal(r.status, 403, 'auditor cannot list load requests');
-    r = await call('/api/load-requests', {
+    r = await call('/api/loan-requests');
+    assert.equal(r.status, 401, 'loan requests require sign-in');
+    r = await call('/api/loan-requests', { cookie: auditorCookie });
+    assert.equal(r.status, 403, 'auditor cannot list loan requests');
+    r = await call('/api/loan-requests', {
       method: 'POST',
       cookie: auditorCookie,
-      body: validLoadBody,
+      body: validLoanBody,
     });
-    assert.equal(r.status, 403, 'auditor cannot create load requests');
+    assert.equal(r.status, 403, 'auditor cannot create loan requests');
 
-    const invalidLoadBodies: Array<[string, Record<string, unknown>]> = [
-      ['missing mobile', { ...validLoadBody, mobileNumber: '' }],
-      ['invalid mobile', { ...validLoadBody, mobileNumber: 'call-me-maybe' }],
-      ['missing network', { ...validLoadBody, networkProvider: '   ' }],
-      ['missing purpose', { ...validLoadBody, purpose: '' }],
-      ['zero amount', { ...validLoadBody, loadAmountPesos: 0 }],
-      ['negative amount', { ...validLoadBody, loadAmountPesos: -5 }],
-      ['invalid amount', { ...validLoadBody, loadAmountPesos: 'abc' }],
-      ['invalid date', { ...validLoadBody, requestDate: '2026-02-30' }],
+    const invalidLoanBodies: Array<[string, Record<string, unknown>]> = [
+      ['missing member', { ...validLoanBody, memberId: '' }],
+      ['unknown member', { ...validLoanBody, memberId: '00000000-0000-0000-0000-000000000000' }],
+      ['missing term', { ...validLoanBody, termMonths: '' }],
+      ['zero term', { ...validLoanBody, termMonths: 0 }],
+      ['term too long', { ...validLoanBody, termMonths: 61 }],
+      ['missing purpose', { ...validLoanBody, purpose: '' }],
+      ['zero amount', { ...validLoanBody, loanAmountPesos: 0 }],
+      ['negative amount', { ...validLoanBody, loanAmountPesos: -5 }],
+      ['invalid amount', { ...validLoanBody, loanAmountPesos: 'abc' }],
+      ['invalid date', { ...validLoanBody, requestDate: '2026-02-30' }],
     ];
-    for (const [label, body] of invalidLoadBodies) {
-      r = await call('/api/load-requests', {
+    for (const [label, body] of invalidLoanBodies) {
+      r = await call('/api/loan-requests', {
         method: 'POST',
         cookie: secretaryCookie,
         body,
       });
-      assert.equal(r.status, 400, `load request validation rejects ${label}`);
+      assert.equal(r.status, 400, `loan request validation rejects ${label}`);
     }
 
-    r = await call('/api/load-requests', {
+    r = await call('/api/loan-requests', {
       method: 'POST',
       cookie: secretaryCookie,
       body: {
-        ...validLoadBody,
+        ...validLoanBody,
         requesterId: '00000000-0000-0000-0000-000000000000',
         requesterName: 'Spoofed Name',
         requesterRole: 'super_admin',
       },
     });
-    assert.equal(r.status, 201, 'secretary files own load request');
+    assert.equal(r.status, 201, 'secretary files own loan request');
     const secretaryRequest = r.json.request;
     assert.equal(secretaryRequest.requestNo, 'LR-0001');
     assert.equal(secretaryRequest.status, 'PENDING');
     assert.equal(secretaryRequest.requesterId, secretaryId);
     assert.equal(secretaryRequest.requesterName, 'Secretary Test');
     assert.equal(secretaryRequest.requesterRole, 'secretary');
-    assert.equal(secretaryRequest.mobileNumber, '09171234567');
-    assert.equal(secretaryRequest.networkProvider, 'Globe');
-    assert.equal(secretaryRequest.loadAmountCentavos, 5000);
-    assert.equal(secretaryRequest.purpose, 'Coordination load');
+    assert.equal(secretaryRequest.memberId, mariaId);
+    assert.equal(secretaryRequest.termMonths, 6);
+    assert.equal(secretaryRequest.loanAmountCentavos, 500000);
+    assert.equal(secretaryRequest.purpose, 'Working capital');
     assert.equal(secretaryRequest.remarks, 'Urgent');
     assert.equal(secretaryRequest.requestDate, today);
     assert.equal(secretaryRequest.approverId, null);
@@ -2250,19 +2252,19 @@ async function main() {
     assert.equal(secretaryRequest.approvedAt, null);
     assert.equal(secretaryRequest.rejectionReason, null);
 
-    r = await call('/api/load-requests', { cookie: secretaryCookie });
+    r = await call('/api/loan-requests', { cookie: secretaryCookie });
     assert.equal(r.status, 200);
     assert.equal(r.json.requests.length, 1);
     assert.equal(r.json.requests[0].id, secretaryRequest.id);
-    r = await call(`/api/load-requests/${secretaryRequest.id}`, { cookie: secretaryCookie });
+    r = await call(`/api/loan-requests/${secretaryRequest.id}`, { cookie: secretaryCookie });
     assert.equal(r.status, 200);
-    r = await call(`/api/load-requests/${secretaryRequest.id}`, {
+    r = await call(`/api/loan-requests/${secretaryRequest.id}`, {
       method: 'PATCH',
       cookie: secretaryCookie,
       body: { action: 'approve' },
     });
-    assert.equal(r.status, 403, 'secretary cannot approve load requests');
-    r = await call('/api/load-requests/badge', { cookie: secretaryCookie });
+    assert.equal(r.status, 403, 'secretary cannot approve loan requests');
+    r = await call('/api/loan-requests/badge', { cookie: secretaryCookie });
     assert.equal(r.status, 403, 'secretary cannot read reviewer badge');
 
     // Create a separate treasurer account to verify own-only views and president approvals.
@@ -2285,31 +2287,31 @@ async function main() {
     assert.equal(r.status, 200);
     const treasurer2Cookie = (r.headers.get('set-cookie') ?? '').split(';')[0];
 
-    r = await call('/api/load-requests', {
+    r = await call('/api/loan-requests', {
       method: 'POST',
       cookie: treasurer2Cookie,
-      body: { ...validLoadBody, purpose: 'Treasurer load' },
+      body: { ...validLoanBody, purpose: 'Treasurer loan' },
     });
-    assert.equal(r.status, 201, 'treasurer files own load request');
+    assert.equal(r.status, 201, 'treasurer files own loan request');
     const treasurerRequest = r.json.request;
     assert.equal(treasurerRequest.requestNo, 'LR-0002');
     assert.equal(treasurerRequest.requesterId, treasurer2Id);
     assert.equal(treasurerRequest.requesterName, 'Treasurer Two');
     assert.equal(treasurerRequest.requesterRole, 'treasurer');
 
-    r = await call('/api/load-requests', { cookie: treasurer2Cookie });
+    r = await call('/api/loan-requests', { cookie: treasurer2Cookie });
     assert.equal(r.status, 200);
     assert.equal(r.json.requests.length, 1, 'treasurer sees only own request');
     assert.equal(r.json.requests[0].id, treasurerRequest.id);
-    r = await call(`/api/load-requests/${secretaryRequest.id}`, { cookie: treasurer2Cookie });
+    r = await call(`/api/loan-requests/${secretaryRequest.id}`, { cookie: treasurer2Cookie });
     assert.equal(r.status, 403, 'treasurer cannot view another officer request');
-    r = await call(`/api/load-requests/${secretaryRequest.id}`, {
+    r = await call(`/api/loan-requests/${secretaryRequest.id}`, {
       method: 'PATCH',
       cookie: treasurer2Cookie,
       body: { action: 'approve' },
     });
-    assert.equal(r.status, 403, 'treasurer cannot approve load requests');
-    r = await call('/api/load-requests/badge', { cookie: treasurer2Cookie });
+    assert.equal(r.status, 403, 'treasurer cannot approve loan requests');
+    r = await call('/api/loan-requests/badge', { cookie: treasurer2Cookie });
     assert.equal(r.status, 403, 'treasurer cannot read reviewer badge');
 
     // President account.
@@ -2333,53 +2335,53 @@ async function main() {
     assert.equal(r.status, 200);
     const presidentCookie = (r.headers.get('set-cookie') ?? '').split(';')[0];
 
-    r = await call('/api/load-requests', {
+    r = await call('/api/loan-requests', {
       method: 'POST',
       cookie: presidentCookie,
       body: {
-        ...validLoadBody,
-        purpose: 'President load',
-        loadAmountPesos: '75.50',
+        ...validLoanBody,
+        purpose: 'President loan',
+        loanAmountPesos: '75.50',
       },
     });
-    assert.equal(r.status, 201, 'president files own load request');
+    assert.equal(r.status, 201, 'president files own loan request');
     const presidentRequest = r.json.request;
     assert.equal(presidentRequest.requestNo, 'LR-0003');
     assert.equal(presidentRequest.requesterId, presidentId);
     assert.equal(presidentRequest.requesterName, 'President One');
     assert.equal(presidentRequest.requesterRole, 'president');
-    assert.equal(presidentRequest.loadAmountCentavos, 7550);
+    assert.equal(presidentRequest.loanAmountCentavos, 7550);
 
-    r = await call('/api/load-requests', {
+    r = await call('/api/loan-requests', {
       method: 'POST',
       cookie,
-      body: validLoadBody,
+      body: validLoanBody,
     });
-    assert.equal(r.status, 403, 'super admin does not file load requests');
+    assert.equal(r.status, 403, 'super admin does not file loan requests');
 
-    r = await call('/api/load-requests', { cookie: presidentCookie });
+    r = await call('/api/loan-requests', { cookie: presidentCookie });
     assert.equal(r.status, 200);
     assert.equal(r.json.requests.length, 3, 'president sees all officer requests');
-    r = await call('/api/load-requests', { cookie });
+    r = await call('/api/loan-requests', { cookie });
     assert.equal(r.status, 200);
-    assert.equal(r.json.requests.length, 3, 'super admin sees all load requests');
+    assert.equal(r.json.requests.length, 3, 'super admin sees all loan requests');
 
     // Badge counts: pending requests awaiting each reviewer.
-    r = await call('/api/load-requests/badge', { cookie: presidentCookie });
+    r = await call('/api/loan-requests/badge', { cookie: presidentCookie });
     assert.equal(r.status, 200);
     assert.equal(r.json.count, 2, 'president badge excludes own request');
-    r = await call('/api/load-requests/badge', { cookie });
+    r = await call('/api/loan-requests/badge', { cookie });
     assert.equal(r.status, 200);
     assert.equal(r.json.count, 3, 'super admin sees all pending requests');
 
     // Self-approval prevention.
-    r = await call(`/api/load-requests/${presidentRequest.id}`, {
+    r = await call(`/api/loan-requests/${presidentRequest.id}`, {
       method: 'PATCH',
       cookie: presidentCookie,
       body: { action: 'approve' },
     });
     assert.equal(r.status, 403, 'president cannot approve own request');
-    r = await call(`/api/load-requests/${presidentRequest.id}`, {
+    r = await call(`/api/loan-requests/${presidentRequest.id}`, {
       method: 'PATCH',
       cookie: presidentCookie,
       body: { action: 'reject', rejectionReason: 'Self reject' },
@@ -2387,7 +2389,7 @@ async function main() {
     assert.equal(r.status, 403, 'president cannot reject own request');
 
     // President approves another officer's request, then duplicate approval is rejected.
-    r = await call(`/api/load-requests/${secretaryRequest.id}`, {
+    r = await call(`/api/loan-requests/${secretaryRequest.id}`, {
       method: 'PATCH',
       cookie: presidentCookie,
       body: { action: 'approve' },
@@ -2404,37 +2406,37 @@ async function main() {
       'approval timestamp stored',
     );
     assert.equal(approvedSecretary.rejectionReason, null);
-    r = await call(`/api/load-requests/${secretaryRequest.id}`, {
+    r = await call(`/api/loan-requests/${secretaryRequest.id}`, {
       method: 'PATCH',
       cookie: presidentCookie,
       body: { action: 'approve' },
     });
     assert.equal(r.status, 409, 'duplicate approval prevented');
-    r = await call(`/api/load-requests/${secretaryRequest.id}`, {
+    r = await call(`/api/loan-requests/${secretaryRequest.id}`, {
       method: 'PATCH',
       cookie: presidentCookie,
       body: { action: 'reject', rejectionReason: 'Too late' },
     });
     assert.equal(r.status, 409, 'processed request cannot be rejected');
 
-    r = await call('/api/load-requests/badge', { cookie: presidentCookie });
+    r = await call('/api/loan-requests/badge', { cookie: presidentCookie });
     assert.equal(r.json.count, 1, 'president badge decrements after approval');
-    r = await call('/api/load-requests/badge', { cookie });
+    r = await call('/api/loan-requests/badge', { cookie });
     assert.equal(r.json.count, 2, 'super admin badge decrements after approval');
 
     // Rejection requires a reason and stores approver / date / reason.
     for (const reasonBody of [{ action: 'reject' }, { action: 'reject', rejectionReason: '   ' }]) {
-      r = await call(`/api/load-requests/${treasurerRequest.id}`, {
+      r = await call(`/api/loan-requests/${treasurerRequest.id}`, {
         method: 'PATCH',
         cookie: presidentCookie,
         body: reasonBody,
       });
       assert.equal(r.status, 400, 'rejection reason is required');
     }
-    r = await call(`/api/load-requests/${treasurerRequest.id}`, {
+    r = await call(`/api/loan-requests/${treasurerRequest.id}`, {
       method: 'PATCH',
       cookie: presidentCookie,
-      body: { action: 'reject', rejectionReason: 'Not enough load details' },
+      body: { action: 'reject', rejectionReason: 'Not enough loan details' },
     });
     assert.equal(r.status, 200, 'president rejects treasurer request');
     const rejectedTreasurer = r.json.request;
@@ -2442,11 +2444,11 @@ async function main() {
     assert.equal(rejectedTreasurer.approverId, presidentId);
     assert.equal(rejectedTreasurer.approvedOn, today);
     assert.ok(typeof rejectedTreasurer.approvedAt === 'string');
-    assert.equal(rejectedTreasurer.rejectionReason, 'Not enough load details');
+    assert.equal(rejectedTreasurer.rejectionReason, 'Not enough loan details');
 
-    r = await call('/api/load-requests/badge', { cookie: presidentCookie });
+    r = await call('/api/loan-requests/badge', { cookie: presidentCookie });
     assert.equal(r.json.count, 0, 'president badge hides when nothing awaits approval');
-    r = await call('/api/load-requests/badge', { cookie });
+    r = await call('/api/loan-requests/badge', { cookie });
     assert.equal(r.json.count, 1, 'only president request awaits super admin');
 
     // A second president's request cannot be decided by another president.
@@ -2468,28 +2470,28 @@ async function main() {
     });
     assert.equal(r.status, 200);
     const president2Cookie = (r.headers.get('set-cookie') ?? '').split(';')[0];
-    r = await call('/api/load-requests', {
+    r = await call('/api/loan-requests', {
       method: 'POST',
       cookie: president2Cookie,
-      body: { ...validLoadBody, purpose: 'President two load' },
+      body: { ...validLoanBody, purpose: 'President two loan' },
     });
     assert.equal(r.status, 201);
     const president2Request = r.json.request;
     assert.equal(president2Request.requestNo, 'LR-0004');
     assert.equal(president2Request.requesterId, president2Id);
 
-    r = await call(`/api/load-requests/${president2Request.id}`, {
+    r = await call(`/api/loan-requests/${president2Request.id}`, {
       method: 'PATCH',
       cookie: presidentCookie,
       body: { action: 'approve' },
     });
     assert.equal(r.status, 403, 'president cannot approve another president request');
-    r = await call('/api/load-requests/badge', { cookie: presidentCookie });
+    r = await call('/api/loan-requests/badge', { cookie: presidentCookie });
     assert.equal(r.json.count, 0, 'president badge excludes president requests');
-    r = await call('/api/load-requests/badge', { cookie });
+    r = await call('/api/loan-requests/badge', { cookie });
     assert.equal(r.json.count, 2, 'super admin sees both president requests');
 
-    r = await call('/api/load-requests/badge', { cookie: president2Cookie });
+    r = await call('/api/loan-requests/badge', { cookie: president2Cookie });
     assert.equal(r.status, 200);
     assert.equal(r.json.count, 0, 'second president sees no requests awaiting them');
 
@@ -2502,7 +2504,7 @@ async function main() {
       [presidentRequest, 'president one'],
       [president2Request, 'president two'],
     ] as const) {
-      r = await call(`/api/load-requests/${request.id}`, {
+      r = await call(`/api/loan-requests/${request.id}`, {
         method: 'PATCH',
         cookie,
         body: { action: 'approve' },
@@ -2512,42 +2514,42 @@ async function main() {
       assert.equal(r.json.request.approverId, superAdminId);
       assert.equal(r.json.request.approvedOn, today);
       assert.ok(typeof r.json.request.approvedAt === 'string');
-      r = await call(`/api/load-requests/${request.id}`, {
+      r = await call(`/api/loan-requests/${request.id}`, {
         method: 'PATCH',
         cookie,
         body: { action: 'approve' },
       });
       assert.equal(r.status, 409, `duplicate approval of ${label} request prevented`);
     }
-    r = await call('/api/load-requests/badge', { cookie });
+    r = await call('/api/loan-requests/badge', { cookie });
     assert.equal(r.json.count, 0, 'super admin badge clears at zero');
 
     // Filters, scoping, and missing ids.
-    r = await call('/api/load-requests', { cookie: secretaryCookie });
+    r = await call('/api/loan-requests', { cookie: secretaryCookie });
     assert.equal(r.status, 200);
     assert.equal(r.json.requests.length, 1, 'secretary still sees only own request');
     assert.equal(r.json.requests[0].status, 'APPROVED');
-    r = await call('/api/load-requests?status=APPROVED', { cookie: presidentCookie });
+    r = await call('/api/loan-requests?status=APPROVED', { cookie: presidentCookie });
     assert.equal(r.status, 200);
     assert.equal(r.json.requests.length, 3);
     assert.ok(r.json.requests.every((x: { status: string }) => x.status === 'APPROVED'));
-    r = await call('/api/load-requests?status=REJECTED', { cookie: presidentCookie });
+    r = await call('/api/loan-requests?status=REJECTED', { cookie: presidentCookie });
     assert.equal(r.status, 200);
     assert.equal(r.json.requests.length, 1);
     assert.equal(r.json.requests[0].id, treasurerRequest.id);
-    r = await call('/api/load-requests?status=DONE', { cookie: presidentCookie });
+    r = await call('/api/loan-requests?status=DONE', { cookie: presidentCookie });
     assert.equal(r.status, 400, 'invalid status filter rejected');
-    r = await call('/api/load-requests/not-a-uuid', { cookie: presidentCookie });
-    assert.equal(r.status, 404, 'invalid load request id returns 404');
-    r = await call('/api/load-requests/00000000-0000-0000-0000-000000000000', {
+    r = await call('/api/loan-requests/not-a-uuid', { cookie: presidentCookie });
+    assert.equal(r.status, 404, 'invalid loan request id returns 404');
+    r = await call('/api/loan-requests/00000000-0000-0000-0000-000000000000', {
       method: 'PATCH',
       cookie: presidentCookie,
       body: { action: 'approve' },
     });
-    assert.equal(r.status, 404, 'missing load request returns 404');
-    ok('load request roles, validation, self-approval and duplicate-decision protections');
+    assert.equal(r.status, 404, 'missing loan request returns 404');
+    ok('loan request roles, validation, self-approval and duplicate-decision protections');
 
-    // No fund accounting entries or deductions are created by load requests.
+    // No fund accounting entries or deductions are created by loan requests.
     const financialCountsAfter = await sql.query<{
       entries: number;
       lines: number;
@@ -2566,46 +2568,46 @@ async function main() {
     assert.deepEqual(
       financialCountsAfter.rows[0],
       financialCountsBefore.rows[0],
-      'load requests and approvals do not post journal entries or move fund balances',
+      'loan requests and approvals do not post journal entries or move fund balances',
     );
 
-    r = await call('/api/audit?entityType=load_request&limit=100', { cookie });
+    r = await call('/api/audit?entityType=loan_request&limit=100', { cookie });
     assert.equal(r.status, 200);
     assert.equal(r.json.entries.length, 8, 'four creates, three approvals, one rejection audited');
-    const loadAuditEntries = r.json.entries as Array<{
+    const loanAuditEntries = r.json.entries as Array<{
       action: string;
       before: Record<string, unknown> | null;
       after: Record<string, unknown> | null;
       actorLabel: string | null;
     }>;
-    for (const action of ['load_request.create', 'load_request.approve', 'load_request.reject']) {
+    for (const action of ['loan_request.create', 'loan_request.approve', 'loan_request.reject']) {
       assert.ok(
-        loadAuditEntries.some((entry) => entry.action === action),
-        `load request audit includes ${action}`,
+        loanAuditEntries.some((entry) => entry.action === action),
+        `loan request audit includes ${action}`,
       );
     }
     assert.equal(
-      loadAuditEntries.filter((entry) => entry.action === 'load_request.create').length,
+      loanAuditEntries.filter((entry) => entry.action === 'loan_request.create').length,
       4,
     );
     assert.equal(
-      loadAuditEntries.filter((entry) => entry.action === 'load_request.approve').length,
+      loanAuditEntries.filter((entry) => entry.action === 'loan_request.approve').length,
       3,
     );
     assert.equal(
-      loadAuditEntries.filter((entry) => entry.action === 'load_request.reject').length,
+      loanAuditEntries.filter((entry) => entry.action === 'loan_request.reject').length,
       1,
     );
-    const rejectAudit = loadAuditEntries.find((entry) => entry.action === 'load_request.reject');
+    const rejectAudit = loanAuditEntries.find((entry) => entry.action === 'loan_request.reject');
     assert.ok(rejectAudit, 'rejection audit exists');
     assert.equal(rejectAudit.before?.status, 'PENDING');
     assert.equal(rejectAudit.after?.status, 'REJECTED');
-    assert.equal(rejectAudit.after?.rejectionReason, 'Not enough load details');
+    assert.equal(rejectAudit.after?.rejectionReason, 'Not enough loan details');
     assert.ok(
       typeof rejectAudit.actorLabel === 'string' && rejectAudit.actorLabel.includes('President One'),
       'rejection audit records the approver',
     );
-    ok('load request badge counts and audit trail verified; fund accounting untouched');
+    ok('loan request badge counts and audit trail verified; fund accounting untouched');
 
     // Reset password + profile edit + deactivate/reactivate lifecycle.
     r = await call(`/api/users/${secretaryId}`, {

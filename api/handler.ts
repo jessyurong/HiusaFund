@@ -71,14 +71,15 @@ const STATIC_ROUTES: Record<string, () => Promise<unknown>> = {
   'collectibles/monthly-dues': () => import('./_routes/collectibles/monthly-dues'),
   'patronage': () => import('./_routes/patronage/index'),
   'fund/opening': () => import('./_routes/fund/opening'),
+  'finance/history': () => import('./_routes/finance/history'),
   'reports': () => import('./_routes/reports/index'),
   'reports/export': () => import('./_routes/reports/export'),
   'reports/member': () => import('./_routes/reports/member'),
   'audit': () => import('./_routes/audit/index'),
   'settings': () => import('./_routes/settings/index'),
   'users': () => import('./_routes/users/index'),
-  'load-requests': () => import('./_routes/load-requests/index'),
-  'load-requests/badge': () => import('./_routes/load-requests/badge'),
+  'loan-requests': () => import('./_routes/loan-requests/index'),
+  'loan-requests/badge': () => import('./_routes/loan-requests/badge'),
 };
 
 const DYNAMIC_ROUTES: Record<string, () => Promise<unknown>> = {
@@ -87,7 +88,7 @@ const DYNAMIC_ROUTES: Record<string, () => Promise<unknown>> = {
   'payments': () => import('./_routes/payments/[id]'),
   'attendance': () => import('./_routes/attendance/[id]'),
   'users': () => import('./_routes/users/[id]'),
-  'load-requests': () => import('./_routes/load-requests/[id]'),
+  'loan-requests': () => import('./_routes/loan-requests/[id]'),
 };
 
 // Single serverless entrypoint to stay within Vercel Hobby function limits.

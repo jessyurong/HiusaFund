@@ -17,7 +17,7 @@ type EntityFilter =
   | 'user'
   | 'meeting'
   | 'settings'
-  | 'load_request';
+  | 'loan_request';
 
 export default function AuditPage() {
   const [entries, setEntries] = useState<AuditEntry[]>([]);
@@ -79,7 +79,7 @@ export default function AuditPage() {
               { value: 'fund', label: 'Opening' },
               { value: 'meeting', label: 'Attendance' },
               { value: 'settings', label: 'Settings' },
-              { value: 'load_request', label: 'Load requests' },
+              { value: 'loan_request', label: 'Load requests' },
               { value: 'user', label: 'Accounts / sign-ins' },
             ] as const
           ).map((f) => (

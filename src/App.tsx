@@ -14,7 +14,7 @@ import SettingsPage from './pages/SettingsPage';
 import ReportsPage from './pages/ReportsPage';
 import UserManagementPage from './pages/UserManagementPage';
 import AboutPage from './pages/AboutPage';
-import LoadRequestsPage from './pages/LoadRequestsPage';
+import LoanRequestsPage from './pages/LoanRequestsPage';
 
 function Protected({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
@@ -86,10 +86,10 @@ export default function App() {
             }
           />
           <Route
-            path="/load-requests"
+            path="/loan-requests"
             element={
               <Protected>
-                <LoadRequestsPage />
+                <LoanRequestsPage />
               </Protected>
             }
           />

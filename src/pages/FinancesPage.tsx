@@ -21,6 +21,7 @@ import {
   PaymentMethod,
 } from '../../api/_shared/domain';
 import ContributionModal from '../components/ContributionModal';
+import FinanceHistoryDrawer from '../components/FinanceHistoryDrawer';
 import Modal from '../components/Modal';
 import Spinner from '../components/Spinner';
 
@@ -706,6 +707,7 @@ export default function FinancesPage() {
   const [showCollectible, setShowCollectible] = useState(false);
   const [showMonthlyDues, setShowMonthlyDues] = useState(false);
   const [payTarget, setPayTarget] = useState<Collectible | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
 
   const [openingCash, setOpeningCash] = useState('');
   const [openingCollectibles, setOpeningCollectibles] = useState('');
@@ -810,6 +812,15 @@ export default function FinancesPage() {
             Income, expenses, patronage, collectibles and starting capital — all posted to the
             double-entry ledger.
           </p>
+        </div>
+        <div className="page-head-actions">
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => setHistoryOpen(true)}
+          >
+            Finance history
+          </button>
         </div>
       </div>
 
@@ -1229,6 +1240,9 @@ export default function FinancesPage() {
           onClose={() => setPayTarget(null)}
           onSaved={afterSaved}
         />
+      ) : null}
+      {historyOpen ? (
+        <FinanceHistoryDrawer onClose={() => setHistoryOpen(false)} />
       ) : null}
     </div>
   );

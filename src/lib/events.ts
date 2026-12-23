@@ -1,8 +1,8 @@
-export const LOAD_REQUESTS_CHANGED_EVENT = 'hiusa:load-requests-changed';
+export const LOAN_REQUESTS_CHANGED_EVENT = 'hiusa:loan-requests-changed';
 
-/** Ask the sidebar badge and any open Load Requests page to refresh from the server. */
-export function notifyLoadRequestsChanged(): void {
+/** Ask the sidebar badge and any open Loan Requests page to refresh from the server. */
+export function notifyLoanRequestsChanged(): void {
   if (typeof window !== 'undefined') {
-    window.dispatchEvent(new Event(LOAD_REQUESTS_CHANGED_EVENT));
+    window.dispatchEvent(new Event(LOAN_REQUESTS_CHANGED_EVENT));
   }
 }
