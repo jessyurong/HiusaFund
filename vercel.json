@@ -4,6 +4,11 @@
   "buildCommand": "vite build",
   "devCommand": "vite",
   "installCommand": "pnpm install",
+  "functions": {
+    "api/**/*.ts": {
+      "includeFiles": ["api/package.json"]
+    }
+  },
   "rewrites": [
     {
       "source": "/((?!api(?:/|$)).*)",
