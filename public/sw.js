@@ -1,5 +1,5 @@
 /* Hiusa Fund service worker — app shell caching, API always network-only. */
-const CACHE_NAME = 'hiusa-fund-shell-v1';
+const CACHE_NAME = 'hiusa-fund-shell-v2';
 const CORE_ASSETS = [
   '/',
   '/manifest.webmanifest',

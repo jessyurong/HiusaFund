@@ -113,7 +113,21 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* Key stat cards */}
+      {/* Key figures */}
+      <section className="hero-sheet" aria-label="Ending fund balance">
+        <div>
+          <p className="hero-sheet-label">Ending fund balance</p>
+          <p className="hero-sheet-value">{formatCentavos(pos.endingFundBalanceCentavos)}</p>
+          <p className="hero-sheet-meta">
+            Cash {formatCentavos(pos.cashOnHandCentavos)} + receivables{' '}
+            {formatCentavos(pos.collectiblesAndReceivablesCentavos)}
+          </p>
+        </div>
+        <span className={`stamp ${pos.balanced ? '' : 'stamp-bad'}`}>
+          {pos.balanced ? 'Books balanced' : 'Check books'}
+        </span>
+      </section>
+
       <div className="stat-grid" aria-label="Key figures">
         <StatCard
           label="Cash on hand"
@@ -132,12 +146,6 @@ export default function DashboardPage() {
           value={formatCentavos(pos.totalAssetsCentavos)}
           hint="Cash + receivables"
           tone="green"
-        />
-        <StatCard
-          label="Ending fund balance"
-          value={formatCentavos(pos.endingFundBalanceCentavos)}
-          hint={pos.balanced ? 'Books balanced' : 'Check books'}
-          tone={pos.balanced ? 'green' : 'red'}
         />
       </div>
 

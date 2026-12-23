@@ -439,7 +439,7 @@ export default function ReportsPage() {
                 </p>
               </div>
               <span
-                className={`pill ${report.statements.position.balanced ? 'pill-green' : 'pill-red'}`}
+                className={`stamp ${report.statements.position.balanced ? '' : 'stamp-bad'}`}
               >
                 {report.statements.position.balanced ? 'Books balanced' : 'Out of balance'}
               </span>
@@ -510,7 +510,7 @@ export default function ReportsPage() {
                 </p>
               </div>
               <span
-                className={`pill ${report.statements.trialBalance.balanced ? 'pill-green' : 'pill-red'}`}
+                className={`stamp ${report.statements.trialBalance.balanced ? '' : 'stamp-bad'}`}
               >
                 {report.statements.trialBalance.balanced ? 'Debit = Credit' : 'Out of balance'}
               </span>
