@@ -4,7 +4,7 @@ import { api, ApiError } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { formatDate } from '../lib/format';
 import { ATTENDANCE_STATUS_LABELS } from '../../shared/attendance';
-import type { AttendanceRules, Meeting, Member } from '../../shared/domain';
+import { canManage, type AttendanceRules, type Meeting, type Member } from '../../shared/domain';
 import MeetingModal from '../components/MeetingModal';
 import Spinner from '../components/Spinner';
 import { attendanceStatusClass } from '../components/AttendanceSummaryView';
@@ -13,7 +13,7 @@ type ModalState = { mode: 'create' } | { mode: 'edit'; meeting: Meeting } | null
 
 export default function AttendancePage() {
   const { user } = useAuth();
-  const canWrite = user?.role === 'treasurer';
+  const canWrite = canManage(user?.role);
 
   const [meetings, setMeetings] = useState<Meeting[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
@@ -174,7 +174,7 @@ export default function AttendancePage() {
               + Record the first meeting
             </button>
           ) : (
-            <p className="muted">The treasurer records meeting attendance here.</p>
+            <p className="muted">Meeting attendance is recorded by the treasurer or super admin.</p>
           )}
         </div>
       ) : (

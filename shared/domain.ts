@@ -5,6 +5,11 @@ import type { IncomeCategory } from './accounts';
 
 export type Role = 'treasurer' | 'auditor' | 'super_admin';
 
+/** Roles allowed to create or change records (matches API requireRole checks). */
+export function canManage(role: Role | null | undefined): boolean {
+  return role === 'treasurer' || role === 'super_admin';
+}
+
 export interface User {
   id: string;
   email: string;

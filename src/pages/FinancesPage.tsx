@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { api, ApiError } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { formatDate } from '../lib/format';
@@ -9,8 +10,9 @@ import {
   incomeCategoryLabel,
   type CollectibleCategory,
 } from '../../shared/accounts';
-import type {
-  Collectible,
+import {
+  canManage,
+  type Collectible,
   Contribution,
   Expense,
   Member,
@@ -595,9 +597,17 @@ function CollectiblePayModal({
 
 export default function FinancesPage() {
   const { user } = useAuth();
-  const canWrite = user?.role === 'treasurer';
+  const canWrite = canManage(user?.role);
 
-  const [tab, setTab] = useState<Tab>('income');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedTab = searchParams.get('tab');
+  const tab: Tab = TABS.some((t) => t.value === requestedTab) ? (requestedTab as Tab) : 'income';
+  const setTab = (next: Tab) => {
+    const params = new URLSearchParams(searchParams);
+    if (next === 'income') params.delete('tab');
+    else params.set('tab', next);
+    setSearchParams(params, { replace: true });
+  };
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
@@ -1087,7 +1097,7 @@ export default function FinancesPage() {
                 </form>
               ) : (
                 <p className="report-empty muted">
-                  The treasurer has not recorded an opening balance yet.
+                  No opening balance has been recorded yet.
                 </p>
               )}
             </section>

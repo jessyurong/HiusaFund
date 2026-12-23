@@ -4,8 +4,9 @@ import { useAuth } from '../context/AuthContext';
 import { manilaToday } from '../../shared/dates';
 import { ATTENDANCE_STATUS_LABELS } from '../../shared/attendance';
 import { actionLabel, actionTone, formatDate, formatDateTime } from '../lib/format';
-import type {
-  AuditEntry,
+import {
+  canManage,
+  type AuditEntry,
   Member,
   MemberAttendanceHistoryItem,
 } from '../../shared/domain';
@@ -22,7 +23,7 @@ interface Props {
 
 export default function MemberModal({ mode, member, onClose, onSaved }: Props) {
   const { user } = useAuth();
-  const canWrite = user?.role === 'treasurer' && mode !== 'view';
+  const canWrite = canManage(user?.role) && mode !== 'view';
 
   const [fullName, setFullName] = useState(member?.fullName ?? '');
   const [phone, setPhone] = useState(member?.phone ?? '');

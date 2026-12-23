@@ -4,8 +4,13 @@
 //
 //   npm run dev
 
+import { config } from 'dotenv';
 import { createServer as createViteServer } from 'vite';
+import { resolveAdminConfig } from '../shared/admin';
 import { startLocalDb } from './local-db';
+
+// Load .env before applying local-dev defaults (dotenv does not override existing vars).
+config();
 
 async function main() {
   const db = await startLocalDb();
@@ -28,7 +33,9 @@ async function main() {
   // Demo data for local development (set SKIP_SAMPLE_DATA=1 to start empty).
   if (process.env.SKIP_SAMPLE_DATA !== '1') {
     const { runSampleData, sampleSummaryLines } = await import('../db/sample');
+    const adminConfig = resolveAdminConfig();
     const summary = await runSampleData(server.url, {
+      username: adminConfig.username,
       email: process.env.ADMIN_EMAIL!,
       password: process.env.ADMIN_PASSWORD!,
       log: (message) => console.log(message),
@@ -43,7 +50,10 @@ async function main() {
 
   console.log(`\nLocal API ready at ${server.url}`);
   console.log('Local app ready at http://127.0.0.1:5173');
-  console.log(`Admin login: ${process.env.ADMIN_EMAIL} / ${process.env.ADMIN_PASSWORD}\n`);
+  const adminConfig = resolveAdminConfig();
+  console.log(
+    `Admin login: username "${adminConfig.username}" / password "${process.env.ADMIN_PASSWORD}" (${adminConfig.email})\n`,
+  );
 
   let shuttingDown = false;
   const shutdown = async () => {

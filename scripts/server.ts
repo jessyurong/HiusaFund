@@ -4,28 +4,72 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { ApiHandler } from '../api/_lib/http';
 
-import loginHandler from '../api/_routes/auth/login';
-import logoutHandler from '../api/_routes/auth/logout';
-import meHandler from '../api/_routes/auth/me';
-import membersHandler from '../api/_routes/members/index';
-import memberHandler from '../api/_routes/members/[id]';
-import auditHandler from '../api/_routes/audit/index';
-import contributionsHandler from '../api/_routes/contributions/index';
-import loansHandler from '../api/_routes/loans/index';
-import loanHandler from '../api/_routes/loans/[id]';
-import paymentsHandler from '../api/_routes/payments/index';
-import paymentHandler from '../api/_routes/payments/[id]';
-import attendanceHandler from '../api/_routes/attendance/index';
-import meetingHandler from '../api/_routes/attendance/[id]';
-import settingsHandler from '../api/_routes/settings/index';
-import reportsHandler from '../api/_routes/reports/index';
-import memberReportHandler from '../api/_routes/reports/member';
-import reportExportHandler from '../api/_routes/reports/export';
-import expensesHandler from '../api/_routes/expenses/index';
-import patronageHandler from '../api/_routes/patronage/index';
-import collectiblesHandler from '../api/_routes/collectibles/index';
-import collectiblePayHandler from '../api/_routes/collectibles/pay';
-import openingHandler from '../api/_routes/fund/opening';
+import * as loginModule from '../api/_routes/auth/login';
+import * as logoutModule from '../api/_routes/auth/logout';
+import * as meModule from '../api/_routes/auth/me';
+import * as membersModule from '../api/_routes/members/index';
+import * as memberModule from '../api/_routes/members/[id]';
+import * as auditModule from '../api/_routes/audit/index';
+import * as contributionsModule from '../api/_routes/contributions/index';
+import * as loansModule from '../api/_routes/loans/index';
+import * as loanModule from '../api/_routes/loans/[id]';
+import * as paymentsModule from '../api/_routes/payments/index';
+import * as paymentModule from '../api/_routes/payments/[id]';
+import * as attendanceModule from '../api/_routes/attendance/index';
+import * as meetingModule from '../api/_routes/attendance/[id]';
+import * as settingsModule from '../api/_routes/settings/index';
+import * as reportsModule from '../api/_routes/reports/index';
+import * as memberReportModule from '../api/_routes/reports/member';
+import * as reportExportModule from '../api/_routes/reports/export';
+import * as expensesModule from '../api/_routes/expenses/index';
+import * as patronageModule from '../api/_routes/patronage/index';
+import * as collectiblesModule from '../api/_routes/collectibles/index';
+import * as collectiblePayModule from '../api/_routes/collectibles/pay';
+import * as openingModule from '../api/_routes/fund/opening';
+
+// The API compiles to CommonJS (api/tsconfig.json) while the repo root is
+// "type": "module"; tsx may hand us the CJS namespace instead of the default
+// export. Accept either shape so local tests/dev use the same handlers Vercel runs.
+function toHandler(module: unknown): ApiHandler {
+  const seen = new Set<unknown>();
+  const stack: unknown[] = [module];
+  while (stack.length > 0) {
+    const current = stack.pop();
+    if (typeof current === 'function') return current as ApiHandler;
+    if (current && typeof current === 'object' && !seen.has(current)) {
+      seen.add(current);
+      const record = current as Record<string, unknown>;
+      if (typeof record.default === 'function') return record.default as ApiHandler;
+      if (typeof record.handler === 'function') return record.handler as ApiHandler;
+      if ('default' in record) stack.push(record.default);
+      if ('handler' in record) stack.push(record.handler);
+    }
+  }
+  throw new TypeError('API handler is not a function');
+}
+
+const loginHandler = toHandler(loginModule);
+const logoutHandler = toHandler(logoutModule);
+const meHandler = toHandler(meModule);
+const membersHandler = toHandler(membersModule);
+const memberHandler = toHandler(memberModule);
+const auditHandler = toHandler(auditModule);
+const contributionsHandler = toHandler(contributionsModule);
+const loansHandler = toHandler(loansModule);
+const loanHandler = toHandler(loanModule);
+const paymentsHandler = toHandler(paymentsModule);
+const paymentHandler = toHandler(paymentModule);
+const attendanceHandler = toHandler(attendanceModule);
+const meetingHandler = toHandler(meetingModule);
+const settingsHandler = toHandler(settingsModule);
+const reportsHandler = toHandler(reportsModule);
+const memberReportHandler = toHandler(memberReportModule);
+const reportExportHandler = toHandler(reportExportModule);
+const expensesHandler = toHandler(expensesModule);
+const patronageHandler = toHandler(patronageModule);
+const collectiblesHandler = toHandler(collectiblesModule);
+const collectiblePayHandler = toHandler(collectiblePayModule);
+const openingHandler = toHandler(openingModule);
 
 interface Route {
   method: string;

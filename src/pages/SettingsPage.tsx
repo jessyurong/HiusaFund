@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { formatDate, formatDateTime } from '../lib/format';
 import { manilaToday } from '../../shared/dates';
 import { formatCentavos } from '../../shared/money';
-import type { Settings } from '../../shared/domain';
+import { canManage, type Settings } from '../../shared/domain';
 import Spinner from '../components/Spinner';
 
 interface FormState {
@@ -43,7 +43,7 @@ function attendanceRuleText(s: Settings): string {
 
 export default function SettingsPage() {
   const { user } = useAuth();
-  const canWrite = user?.role === 'treasurer';
+  const canWrite = canManage(user?.role);
 
   const [settings, setSettings] = useState<Settings | null>(null);
   const [history, setHistory] = useState<Settings[]>([]);
@@ -373,7 +373,7 @@ export default function SettingsPage() {
         </form>
       ) : (
         <div className="banner banner-ok" role="status">
-          Only the treasurer can change settings. You can review the current values and history.
+          Only the treasurer or super admin can change settings. You can review the current values and history.
         </div>
       )}
 

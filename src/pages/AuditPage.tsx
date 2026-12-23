@@ -4,7 +4,19 @@ import Spinner from '../components/Spinner';
 import { actionLabel, actionTone, formatDateTime } from '../lib/format';
 import type { AuditEntry } from '../../shared/domain';
 
-type EntityFilter = '' | 'member' | 'loan' | 'payment' | 'contribution' | 'user' | 'meeting' | 'settings';
+type EntityFilter =
+  | ''
+  | 'member'
+  | 'loan'
+  | 'payment'
+  | 'contribution'
+  | 'expense'
+  | 'patronage'
+  | 'collectible'
+  | 'fund'
+  | 'user'
+  | 'meeting'
+  | 'settings';
 
 export default function AuditPage() {
   const [entries, setEntries] = useState<AuditEntry[]>([]);
@@ -59,7 +71,11 @@ export default function AuditPage() {
               { value: 'member', label: 'Members' },
               { value: 'loan', label: 'Loans' },
               { value: 'payment', label: 'Payments' },
-              { value: 'contribution', label: 'Funds' },
+              { value: 'contribution', label: 'Income' },
+              { value: 'expense', label: 'Expenses' },
+              { value: 'patronage', label: 'Patronage' },
+              { value: 'collectible', label: 'Collectibles' },
+              { value: 'fund', label: 'Opening' },
               { value: 'meeting', label: 'Attendance' },
               { value: 'settings', label: 'Settings' },
               { value: 'user', label: 'Sign-ins' },

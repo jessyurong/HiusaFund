@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api, ApiError } from '../lib/api';
+import { useAuth } from '../context/AuthContext';
+import { canManage } from '../../shared/domain';
 import { formatCentavos } from '../../shared/money';
 import { manilaToday } from '../../shared/dates';
 import type { ReportsResponse } from '../../shared/reports';
@@ -15,6 +18,8 @@ function statCard(label: string, value: string, tone: 'green' | 'red' | 'blue' |
 }
 
 export default function DashboardPage() {
+  const { user } = useAuth();
+  const canWrite = canManage(user?.role);
   const [report, setReport] = useState<ReportsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -169,14 +174,18 @@ export default function DashboardPage() {
       <section className="card" aria-labelledby="quick-actions-heading">
         <h2 id="quick-actions-heading">Quick actions</h2>
         <div className="btn-row" style={{ flexWrap: 'wrap', gap: 8 }}>
-          <a href="/finances" className="btn btn-primary">Record income</a>
-          <a href="/finances?tab=expenses" className="btn btn-primary">Add expense</a>
-          <a href="/finances?tab=patronage" className="btn btn-primary">Distribute patronage</a>
-          <a href="/finances?tab=collectibles" className="btn btn-primary">Charge collectible</a>
-          <a href="/reports" className="btn btn-ghost">Full financial statements</a>
-          <a href="/members" className="btn btn-ghost">Manage members</a>
-          <a href="/loans" className="btn btn-ghost">Loans &amp; payments</a>
-          <a href="/attendance" className="btn btn-ghost">Attendance</a>
+          {canWrite ? (
+            <>
+              <Link to="/finances" className="btn btn-primary">Record income</Link>
+              <Link to="/finances?tab=expenses" className="btn btn-primary">Add expense</Link>
+              <Link to="/finances?tab=patronage" className="btn btn-primary">Distribute patronage</Link>
+              <Link to="/finances?tab=collectibles" className="btn btn-primary">Charge collectible</Link>
+            </>
+          ) : null}
+          <Link to="/reports" className="btn btn-ghost">Full financial statements</Link>
+          <Link to="/members" className="btn btn-ghost">{canWrite ? 'Manage members' : 'Members'}</Link>
+          <Link to="/loans" className="btn btn-ghost">Loans &amp; payments</Link>
+          <Link to="/attendance" className="btn btn-ghost">Attendance</Link>
         </div>
       </section>
 

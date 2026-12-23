@@ -31,6 +31,33 @@ function normalizeRoute(value: unknown): string[] {
   return [];
 }
 
+function decodeSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
+function routeFromRequest(req: VercelRequest): string[] {
+  const rawUrl = typeof req.url === 'string' ? req.url : '';
+  if (rawUrl) {
+    try {
+      const pathname = new URL(rawUrl, 'http://localhost').pathname;
+      const match = /^\/api(?:\/(.*))?$/.exec(pathname);
+      if (match) {
+        const path = match[1] ?? '';
+        if (path.length > 0) {
+          return path.split('/').filter(Boolean).map(decodeSegment);
+        }
+      }
+    } catch {
+      // fall back to Vercel's parsed query param below
+    }
+  }
+  return normalizeRoute(req.query.route);
+}
+
 function send404(res: VercelResponse) {
   res.status(404).setHeader('Content-Type', 'application/json; charset=utf-8');
   res.end(JSON.stringify({ error: 'Not found.' }));
@@ -39,7 +66,7 @@ function send404(res: VercelResponse) {
 // Single serverless entrypoint to stay within Vercel Hobby function limits.
 // Dispatches /api/* requests to the existing route handlers.
 export default async function router(req: VercelRequest, res: VercelResponse): Promise<void> {
-  const parts = normalizeRoute(req.query.route);
+  const parts = routeFromRequest(req);
   const key = parts.join('/');
 
   // Static routes

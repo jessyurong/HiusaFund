@@ -3,7 +3,7 @@ import { api, ApiError } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { formatDate } from '../lib/format';
 import { formatCentavos } from '../../shared/money';
-import type { Loan, Member, PaymentReceipt, Settings } from '../../shared/domain';
+import { canManage, type Loan, type Member, type PaymentReceipt, type Settings } from '../../shared/domain';
 import ContributionModal from '../components/ContributionModal';
 import LoanDetailModal from '../components/LoanDetailModal';
 import NewLoanModal from '../components/NewLoanModal';
@@ -22,7 +22,7 @@ interface Summary {
 
 export default function LoansPage() {
   const { user } = useAuth();
-  const canWrite = user?.role === 'treasurer';
+  const canWrite = canManage(user?.role);
 
   const [loans, setLoans] = useState<Loan[]>([]);
   const [members, setMembers] = useState<Member[]>([]);

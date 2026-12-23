@@ -80,6 +80,7 @@ interface SamplePatronage {
 }
 
 export interface SampleDataOptions {
+  username?: string;
   email: string;
   password: string;
   log?: (message: string) => void;
@@ -462,11 +463,12 @@ export async function runSampleData(
     return data as T;
   }
 
-  // 1. Sign in as the seeded treasurer (no public sign-up exists).
+  // 1. Sign in as the seeded admin (no public sign-up exists).
+  const loginUsername = options.username ?? options.email.split('@')[0] ?? options.email;
   const loginRes = await fetch(`${base}/api/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: options.email, password: options.password }),
+    body: JSON.stringify({ username: loginUsername, password: options.password }),
   });
   if (!loginRes.ok) {
     let detail = `HTTP ${loginRes.status}`;
@@ -477,7 +479,7 @@ export async function runSampleData(
       // keep HTTP status as detail
     }
     throw new Error(
-      `Could not sign in as ${options.email} (${detail}). Check ADMIN_EMAIL / ADMIN_PASSWORD.`,
+      `Could not sign in as ${loginUsername} (${detail}). Check ADMIN_USERNAME / ADMIN_PASSWORD.`,
     );
   }
   const setCookies =

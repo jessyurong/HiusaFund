@@ -38,6 +38,11 @@ const ACTION_LABELS: Record<string, string> = {
   'loan.create': 'Issued loan',
   'payment.create': 'Recorded payment',
   'contribution.create': 'Added funds',
+  'expense.create': 'Recorded expense',
+  'patronage.create': 'Distributed patronage',
+  'collectible.create': 'Charged collectible',
+  'collectible.payment': 'Collected payment',
+  'fund.opening': 'Recorded opening balance',
   'meeting.create': 'Recorded meeting',
   'meeting.update': 'Edited meeting attendance',
   'settings.create': 'Updated settings',
@@ -48,7 +53,9 @@ export function actionLabel(action: string): string {
 }
 
 export function actionTone(action: string): string {
-  if (action.endsWith('.create')) return 'badge-green';
+  if (action.endsWith('.create') || action === 'collectible.payment' || action === 'fund.opening') {
+    return 'badge-green';
+  }
   if (action.endsWith('.deactivate')) return 'badge-amber';
   if (action === 'auth.login_failed') return 'badge-red';
   if (action.endsWith('.update') || action.endsWith('.reactivate')) return 'badge-blue';

@@ -2,6 +2,13 @@ import { useState, type ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { ApiError } from '../lib/api';
+import { canManage, type Role } from '../../shared/domain';
+
+const ROLE_LABELS: Record<Role, string> = {
+  treasurer: 'Treasurer',
+  auditor: 'Auditor',
+  super_admin: 'Super admin',
+};
 
 const NAV_ITEMS = [
   { to: '/', label: 'Dashboard', end: true },
@@ -62,8 +69,8 @@ export default function Layout({ children }: { children: ReactNode }) {
 
         <div className="who">
           <span className="who-name">{user?.displayName}</span>
-          <span className={`pill ${user?.role === 'treasurer' ? 'pill-teal' : 'pill-blue'}`}>
-            {user?.role}
+          <span className={`pill ${canManage(user?.role) ? 'pill-teal' : 'pill-blue'}`}>
+            {user?.role ? ROLE_LABELS[user.role] : ''}
           </span>
           <button
             type="button"
