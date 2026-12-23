@@ -14,6 +14,11 @@ export interface SettingsRow {
   attendance_window_size: number;
   count_late_as_present: boolean;
   count_excused_as_present: boolean;
+  membership_fee_centavos: number;
+  monthly_dues_centavos: number;
+  monthly_dues_due_day: number;
+  absence_penalty_centavos: number;
+  new_member_required_meetings: number;
   note: string | null;
   created_by: string | null;
   created_at: Date | string;
@@ -31,6 +36,11 @@ export function mapSettings(row: SettingsRow): Settings {
     attendanceWindowSize: Number(row.attendance_window_size),
     countLateAsPresent: Boolean(row.count_late_as_present),
     countExcusedAsPresent: Boolean(row.count_excused_as_present),
+    membershipFeeCentavos: Number(row.membership_fee_centavos),
+    monthlyDuesCentavos: Number(row.monthly_dues_centavos),
+    monthlyDuesDueDay: Number(row.monthly_dues_due_day),
+    absencePenaltyCentavos: Number(row.absence_penalty_centavos),
+    newMemberRequiredMeetings: Number(row.new_member_required_meetings),
     note: row.note,
     createdBy: row.created_by,
     createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at),

@@ -7,6 +7,7 @@ import { badRequest } from './errors';
 import { requireDate } from './validate';
 import { manilaToday } from '../_shared/dates';
 import {
+  assessSchedulePenalties,
   computeLoanBalances,
   evaluateSchedule,
   type InstallmentState,
@@ -291,6 +292,7 @@ interface ActiveLoanRow {
   member_name: string;
   issued_on: string;
   maturity_on: string | null;
+  penalty_rate_pct: number;
   grace_days: number;
 }
 
@@ -358,7 +360,7 @@ export async function getAgingReport(db: Queryable, asOfDate: string): Promise<A
   const [loansRes, paidCountRes] = await Promise.all([
     db.query<ActiveLoanRow>(
       `SELECT l.id, l.loan_no, l.member_id, m.member_no, m.full_name AS member_name,
-              l.issued_on, l.maturity_on, s.grace_days
+              l.issued_on, l.maturity_on, s.penalty_rate_pct, s.grace_days
          FROM loans l
          JOIN members m ON m.id = l.member_id
          JOIN settings s ON s.id = l.settings_id
@@ -381,7 +383,12 @@ export async function getAgingReport(db: Queryable, asOfDate: string): Promise<A
   let outstandingPenaltyCentavos = 0;
 
   for (const loan of loans) {
-    const schedule = scheduleByLoan.get(loan.id) ?? [];
+    const schedule = assessSchedulePenalties(
+      scheduleByLoan.get(loan.id) ?? [],
+      asOfDate,
+      Number(loan.grace_days),
+      Number(loan.penalty_rate_pct),
+    );
     const graceDays = Number(loan.grace_days);
     const evaluated = evaluateSchedule(schedule, asOfDate, graceDays);
     const balances = computeLoanBalances(schedule, asOfDate, graceDays);
@@ -547,6 +554,7 @@ interface StatementLoanRow {
   issued_on: string;
   maturity_on: string | null;
   void_reason: string | null;
+  penalty_rate_pct: number;
   grace_days: number;
 }
 
@@ -599,7 +607,7 @@ export async function getMemberStatement(
     db.query<StatementLoanRow>(
       `SELECT l.id, l.loan_no, l.principal_centavos, l.interest_rate_pct, l.interest_centavos,
               l.term_months, l.purpose, l.status, l.issued_on, l.maturity_on, l.void_reason,
-              s.grace_days
+              s.penalty_rate_pct, s.grace_days
          FROM loans l
          JOIN settings s ON s.id = l.settings_id
         WHERE l.member_id = $1
@@ -671,7 +679,12 @@ export async function getMemberStatement(
 
     // Only live/paid loans carry balances; rejected, pending, voided = zero.
     if (row.status === 'active' || row.status === 'fully_paid') {
-      const schedule = scheduleByLoan.get(row.id) ?? [];
+      const schedule = assessSchedulePenalties(
+        scheduleByLoan.get(row.id) ?? [],
+        asOfDate,
+        Number(row.grace_days),
+        Number(row.penalty_rate_pct),
+      );
       const balances = computeLoanBalances(schedule, asOfDate, Number(row.grace_days));
       outstandingPrincipalCentavos = balances.outstandingPrincipalCentavos;
       outstandingInterestCentavos = balances.outstandingInterestCentavos;

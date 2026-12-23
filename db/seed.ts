@@ -34,13 +34,15 @@ export async function runSeed(connectionString = process.env.DATABASE_URL): Prom
         `INSERT INTO settings (
            effective_from, interest_rate_pct, penalty_rate_pct, grace_days, max_loan_centavos,
            attendance_required_count, attendance_window_size,
-           count_late_as_present, count_excused_as_present, note
+           count_late_as_present, count_excused_as_present,
+           membership_fee_centavos, monthly_dues_centavos, monthly_dues_due_day,
+           absence_penalty_centavos, new_member_required_meetings, note
          )
-         VALUES ($1, 5.000, 3.000, 3, 1000000, 4, 5, false, false, 'Initial settings')`,
+         VALUES ($1, 5.000, 10.000, 3, 1000000, 4, 5, false, false, 2500, 2500, 1, 5000, 3, 'Initial settings')`,
         [manilaToday],
       );
       console.log(
-        `settings seeded (effective ${manilaToday}): 5% interest, 3%/mo penalty, 3 grace days, ₱10,000 max`,
+        `settings seeded (effective ${manilaToday}): 5% interest, 10%/mo penalty, 3 grace days, ₱10,000 max, ₱25 membership fee, ₱25 monthly dues, ₱50 absence penalty, 3 meetings for new members`,
       );
     } else {
       console.log('settings already present — skipped');

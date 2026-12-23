@@ -25,6 +25,7 @@ import * as expensesModule from '../api/_routes/expenses/index';
 import * as patronageModule from '../api/_routes/patronage/index';
 import * as collectiblesModule from '../api/_routes/collectibles/index';
 import * as collectiblePayModule from '../api/_routes/collectibles/pay';
+import * as monthlyDuesModule from '../api/_routes/collectibles/monthly-dues';
 import * as openingModule from '../api/_routes/fund/opening';
 import * as usersModule from '../api/_routes/users/index';
 import * as userModule from '../api/_routes/users/[id]';
@@ -71,6 +72,7 @@ const expensesHandler = toHandler(expensesModule);
 const patronageHandler = toHandler(patronageModule);
 const collectiblesHandler = toHandler(collectiblesModule);
 const collectiblePayHandler = toHandler(collectiblePayModule);
+const monthlyDuesHandler = toHandler(monthlyDuesModule);
 const openingHandler = toHandler(openingModule);
 const usersHandler = toHandler(usersModule);
 const userHandler = toHandler(userModule);
@@ -179,6 +181,12 @@ const routes: Route[] = [
     pattern: /^\/api\/collectibles\/pay$/,
     paramNames: [],
     handler: collectiblePayHandler,
+  },
+  {
+    method: 'POST',
+    pattern: /^\/api\/collectibles\/monthly-dues$/,
+    paramNames: [],
+    handler: monthlyDuesHandler,
   },
   {
     method: 'GET',

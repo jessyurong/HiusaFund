@@ -5,7 +5,11 @@ import { notFound } from '../../_lib/errors';
 import { handler, json, requireMethod } from '../../_lib/http';
 import { mapAudit, type AuditRow } from '../../_lib/mappers';
 import { manilaToday } from '../../_shared/dates';
-import { computeLoanBalances, evaluateSchedule } from '../../_shared/finance';
+import {
+  assessSchedulePenalties,
+  computeLoanBalances,
+  evaluateSchedule,
+} from '../../_shared/finance';
 import type { Loan, LoanScheduleItem, Payment, PaymentMethod } from '../../_shared/domain';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -130,8 +134,14 @@ export default handler(async (req: VercelRequest, res: VercelResponse) => {
     settledAt: s.settled_at ? toIso(s.settled_at) : null,
   }));
 
-  const evaluated = evaluateSchedule(rawSchedule, today, graceDays);
-  const bal = computeLoanBalances(rawSchedule, today, graceDays);
+  const assessedSchedule = assessSchedulePenalties(
+    rawSchedule,
+    today,
+    graceDays,
+    Number(r.penalty_rate_pct),
+  );
+  const evaluated = evaluateSchedule(assessedSchedule, today, graceDays);
+  const bal = computeLoanBalances(assessedSchedule, today, graceDays);
   const activeBalance = r.status === 'active';
 
   const loan: Loan = {

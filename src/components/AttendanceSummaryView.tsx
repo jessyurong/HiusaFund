@@ -21,8 +21,19 @@ export function AttendanceCount({ summary }: { summary?: AttendanceSummary | nul
   if (!summary) return <span className="muted">No attendance summary</span>;
   return (
     <span className="muted">
-      {summary.qualifyingCount} of the last {summary.windowSize} meetings count toward attendance
-      (needs {summary.requiredCount})
+      {summary.newMemberRequirement ? (
+        <>
+          New member: attended {summary.newMemberRequirement.qualifyingCount} of{' '}
+          {summary.newMemberRequirement.meetingsConsidered} meeting
+          {summary.newMemberRequirement.meetingsConsidered === 1 ? '' : 's'} since joining (needs{' '}
+          {summary.newMemberRequirement.requiredCount})
+        </>
+      ) : (
+        <>
+          {summary.qualifyingCount} of the last {summary.windowSize} meetings count toward
+          attendance (needs {summary.requiredCount})
+        </>
+      )}
     </span>
   );
 }

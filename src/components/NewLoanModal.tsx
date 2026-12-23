@@ -83,7 +83,9 @@ export default function NewLoanModal({
     if (!attendance?.eligible) {
       setError(
         attendance
-          ? `Attendance requirement not met: ${attendance.qualifyingCount} of the last ${attendance.windowSize} meetings count toward attendance (needs at least ${attendance.requiredCount}).`
+          ? attendance.newMemberRequirement
+            ? `New members must attend at least ${attendance.newMemberRequirement.requiredCount} meetings before borrowing: ${attendance.newMemberRequirement.qualifyingCount} attended so far.`
+            : `Attendance requirement not met: ${attendance.qualifyingCount} of the last ${attendance.windowSize} meetings count toward attendance (needs at least ${attendance.requiredCount}).`
           : 'Attendance status is unavailable for this member. Refresh and try again.',
       );
       return;
@@ -160,9 +162,9 @@ export default function NewLoanModal({
                 <AttendanceBreakdown summary={attendance} />
                 {!attendance.eligible ? (
                   <div className="banner banner-error" role="alert">
-                    Needs at least {attendance.requiredCount} of the last{' '}
-                    {attendance.windowSize} meetings to borrow; currently{' '}
-                    {attendance.qualifyingCount}.
+                    {attendance.newMemberRequirement
+                      ? `New members must attend at least ${attendance.newMemberRequirement.requiredCount} meetings before borrowing; attended ${attendance.newMemberRequirement.qualifyingCount} so far.`
+                      : `Needs at least ${attendance.requiredCount} of the last ${attendance.windowSize} meetings to borrow; currently ${attendance.qualifyingCount}.`}
                   </div>
                 ) : null}
               </>

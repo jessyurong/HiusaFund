@@ -82,6 +82,12 @@ export interface AttendanceSummary {
   excusedCount: number;
   lateCounts: boolean;
   excusedCounts: boolean;
+  newMemberRequirement?: {
+    requiredCount: number;
+    qualifyingCount: number;
+    meetingsConsidered: number;
+    eligible: boolean;
+  };
 }
 
 export interface Member {
@@ -141,6 +147,11 @@ export interface Settings {
   attendanceWindowSize: number;
   countLateAsPresent: boolean;
   countExcusedAsPresent: boolean;
+  membershipFeeCentavos: number;
+  monthlyDuesCentavos: number;
+  monthlyDuesDueDay: number;
+  absencePenaltyCentavos: number;
+  newMemberRequiredMeetings: number;
   note: string | null;
   createdBy: string | null;
   createdAt: string;
@@ -312,6 +323,8 @@ export interface PatronageDistribution {
   createdAt: string;
 }
 
+export type CollectibleSource = 'manual' | 'membership_fee' | 'monthly_dues' | 'absence_penalty';
+
 export interface Collectible {
   id: string;
   collectibleNo: string;
@@ -325,6 +338,8 @@ export interface Collectible {
   balanceCentavos: number;
   status: CollectibleStatus;
   chargedOn: string;
+  source?: CollectibleSource;
+  periodMonth?: string | null;
   journalEntryId: string;
   createdBy: string;
   createdByName?: string;

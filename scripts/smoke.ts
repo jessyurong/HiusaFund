@@ -7,6 +7,12 @@ import assert from 'node:assert/strict';
 import pg from 'pg';
 import { hash } from '@node-rs/argon2';
 import { addDays, addMonths } from '../api/_shared/dates';
+import {
+  assessSchedulePenalties,
+  computeLoanBalances,
+  type InstallmentState,
+} from '../api/_shared/finance';
+import { computeAgingBuckets } from '../api/_shared/reports';
 import { startLocalDb } from './local-db';
 
 interface CallResult {
@@ -197,6 +203,18 @@ async function main() {
     const mariaId = r.json.member.id;
     ok('second member gets M-0002 with default joined date');
 
+    r = await call('/api/collectibles?limit=200', { cookie });
+    assert.equal(r.status, 200);
+    const membershipFees = r.json.collectibles.filter(
+      (c: { source: string }) => c.source === 'membership_fee',
+    );
+    assert.equal(membershipFees.length, 2, 'membership fee auto-charged for each new member');
+    assert.equal(membershipFees[0].category, 'membership_fee');
+    assert.equal(membershipFees[0].amountCentavos, 2500);
+    assert.equal(membershipFees[0].chargedOn, manilaToday());
+    assert.equal(membershipFees[1].amountCentavos, 2500);
+    ok('new members auto-charged ₱25 membership fee as collectible');
+
     r = await call('/api/members?search=juan', { cookie });
     assert.equal(r.json.members.length, 1);
     r = await call('/api/members?search=0917', { cookie });
@@ -335,19 +353,26 @@ async function main() {
       `SELECT interest_rate_pct::float AS interest, penalty_rate_pct::float AS penalty,
               grace_days, max_loan_centavos,
               attendance_required_count, attendance_window_size,
-              count_late_as_present, count_excused_as_present
+              count_late_as_present, count_excused_as_present,
+              membership_fee_centavos, monthly_dues_centavos, monthly_dues_due_day,
+              absence_penalty_centavos, new_member_required_meetings
          FROM settings ORDER BY effective_from DESC LIMIT 1`,
     );
     assert.equal(settings.rows.length, 1, 'a settings version exists');
     assert.equal(settings.rows[0].interest, 5);
-    assert.equal(settings.rows[0].penalty, 3);
+    assert.equal(settings.rows[0].penalty, 10);
     assert.equal(settings.rows[0].grace_days, 3);
     assert.equal(settings.rows[0].max_loan_centavos, 1000000);
     assert.equal(settings.rows[0].attendance_required_count, 4);
     assert.equal(settings.rows[0].attendance_window_size, 5);
     assert.equal(settings.rows[0].count_late_as_present, false);
     assert.equal(settings.rows[0].count_excused_as_present, false);
-    ok('seeded settings version: 5% / 3% / 3 days / ₱10,000 / 4-of-5 attendance');
+    assert.equal(Number(settings.rows[0].membership_fee_centavos), 2500);
+    assert.equal(Number(settings.rows[0].monthly_dues_centavos), 2500);
+    assert.equal(settings.rows[0].monthly_dues_due_day, 1);
+    assert.equal(Number(settings.rows[0].absence_penalty_centavos), 5000);
+    assert.equal(settings.rows[0].new_member_required_meetings, 3);
+    ok('seeded settings version: 5% / 10% / 3 days / ₱10,000 / 4-of-5 / fees & penalties defaults');
 
     // ---------- contributions, loans & payments ----------
     // Auditor cannot add funds, issue loans, or record payments.
@@ -439,8 +464,8 @@ async function main() {
       },
     });
     assert.equal(r.status, 400, 'member without attendance cannot borrow');
-    assert.match(r.json.error, /Attendance requirement not met/);
-    ok('loan issuance blocked for member below attendance threshold (400)');
+    assert.match(r.json.error, /New members must attend at least 3 meetings/);
+    ok('loan issuance blocked for new member below 3-meeting threshold (400)');
 
     r = await call('/api/attendance', {
       method: 'POST',
@@ -529,6 +554,18 @@ async function main() {
     });
     assert.equal(r.status, 201);
 
+    // New members become eligible once they have attended the required 3 meetings.
+    r = await call(`/api/members/${mariaId}`, { cookie });
+    assert.equal(r.status, 200);
+    assert.equal(r.json.member.attendance.eligible, true, '3 meetings satisfies new-member rule');
+    assert.deepEqual(r.json.member.attendance.newMemberRequirement, {
+      requiredCount: 3,
+      qualifyingCount: 3,
+      meetingsConsidered: 3,
+      eligible: true,
+    });
+    ok('new member becomes eligible after attending 3 qualifying meetings');
+
     // Meeting 4: add a record via PATCH, clear it, then re-add it.
     r = await call('/api/attendance', {
       method: 'POST',
@@ -599,6 +636,18 @@ async function main() {
     assert.equal(r.status, 201);
     assert.equal(r.json.meeting.absentCount, 1);
     const meeting5Id = r.json.meeting.id;
+
+    r = await call('/api/collectibles?limit=200', { cookie });
+    assert.equal(r.status, 200);
+    const absenceCharge = r.json.collectibles.find(
+      (c: { source: string }) => c.source === 'absence_penalty',
+    );
+    assert.ok(absenceCharge, 'absent meeting auto-charges an absence penalty collectible');
+    assert.equal(absenceCharge.collectibleNo, 'COL-0003');
+    assert.equal(absenceCharge.category, 'absence_penalty');
+    assert.equal(absenceCharge.amountCentavos, 5000);
+    assert.equal(absenceCharge.memberName, 'Maria Santos');
+    ok('absence auto-charged ₱50 penalty collectible for the absent member');
 
     r = await call('/api/attendance?limit=10', { cookie });
     assert.equal(r.status, 200);
@@ -687,7 +736,7 @@ async function main() {
         memberId: mariaId,
         principalPesos: 8000,
         termMonths: 3,
-        issuedOn: '2026-01-15',
+        issuedOn: today,
         purpose: 'Sari-sari store',
         idempotencyKey: 'loan-1',
       },
@@ -697,7 +746,8 @@ async function main() {
     assert.equal(r.json.loan.loanNo, 'L-0001');
     assert.equal(r.json.loan.interestRatePct, 5);
     assert.equal(r.json.loan.interestCentavos, 40000);
-    assert.equal(r.json.loan.isOverdue, true, 'past Jan 15 + 1..3 mo due dates are overdue');
+    assert.equal(r.json.loan.isOverdue, false, 'freshly issued loan is not overdue');
+    assert.equal(r.json.loan.outstandingPenaltyCentavos, 0);
     assert.equal(r.json.availableFundsCentavos, 400000);
 
     // Duplicate loan submission blocked.
@@ -708,12 +758,12 @@ async function main() {
         memberId: mariaId,
         principalPesos: 8000,
         termMonths: 3,
-        issuedOn: '2026-01-15',
+        issuedOn: today,
         idempotencyKey: 'loan-1',
       },
     });
     assert.equal(r.status, 409, 'duplicate loan blocked');
-    ok('loan issued (L-0001, interest snapshot, schedule, overdue) and duplicate blocked (409)');
+    ok('loan issued (L-0001, interest snapshot, schedule) and duplicate blocked (409)');
 
     // Block loan above available funds (₱4,000 left).
     r = await call('/api/loans', {
@@ -845,6 +895,19 @@ async function main() {
     assert.equal(r.json.meeting.excusedCount, 1);
     assert.equal(r.json.meeting.absentCount, 0);
 
+    r = await call('/api/collectibles?limit=200', { cookie });
+    assert.equal(r.status, 200);
+    assert.equal(
+      r.json.collectibles.filter((c: { source: string }) => c.source === 'absence_penalty').length,
+      0,
+      'correcting an absence voids the unpaid penalty collectible',
+    );
+    const absenceVoid = await sql.query(
+      `SELECT count(*)::int AS n FROM audit_log WHERE action = 'collectible.void'`,
+    );
+    assert.equal(absenceVoid.rows[0].n, 1, 'absence penalty void is audited');
+    ok('correcting absent attendance to excused voids the absence penalty collectible');
+
     r = await call(`/api/members/${mariaId}`, { cookie });
     assert.equal(r.status, 200);
     assert.equal(r.json.member.attendance.presentCount, 3);
@@ -864,19 +927,30 @@ async function main() {
     assert.equal(r.json.settings.attendanceWindowSize, 5);
     assert.equal(r.json.settings.countLateAsPresent, false);
     assert.equal(r.json.settings.countExcusedAsPresent, false);
+    assert.equal(r.json.settings.penaltyRatePct, 10);
+    assert.equal(r.json.settings.membershipFeeCentavos, 2500);
+    assert.equal(r.json.settings.monthlyDuesCentavos, 2500);
+    assert.equal(r.json.settings.monthlyDuesDueDay, 1);
+    assert.equal(r.json.settings.absencePenaltyCentavos, 5000);
+    assert.equal(r.json.settings.newMemberRequiredMeetings, 3);
     assert.equal(r.json.history.length, 1);
     assert.equal(r.json.asOfDate, today);
 
     const baseSettings = {
       effectiveFrom: today,
       interestRatePct: 5,
-      penaltyRatePct: 3,
+      penaltyRatePct: 10,
       graceDays: 3,
       maxLoanPesos: 10000,
       attendanceRequiredCount: 4,
       attendanceWindowSize: 5,
       countLateAsPresent: false,
       countExcusedAsPresent: false,
+      membershipFeePesos: 25,
+      monthlyDuesPesos: 25,
+      monthlyDuesDueDay: 1,
+      absencePenaltyPesos: 50,
+      newMemberRequiredMeetings: 3,
       note: 'Attendance policy check',
     };
     r = await call('/api/settings', {
@@ -916,6 +990,24 @@ async function main() {
       body: { ...baseSettings, maxLoanPesos: 0 },
     });
     assert.equal(r.status, 400, 'non-positive max loan rejected');
+    r = await call('/api/settings', {
+      method: 'POST',
+      cookie,
+      body: { ...baseSettings, monthlyDuesDueDay: 29 },
+    });
+    assert.equal(r.status, 400, 'monthly dues due day above 28 rejected');
+    r = await call('/api/settings', {
+      method: 'POST',
+      cookie,
+      body: { ...baseSettings, newMemberRequiredMeetings: 25 },
+    });
+    assert.equal(r.status, 400, 'new member meetings above 24 rejected');
+    r = await call('/api/settings', {
+      method: 'POST',
+      cookie,
+      body: { ...baseSettings, absencePenaltyPesos: -1 },
+    });
+    assert.equal(r.status, 400, 'negative absence penalty rejected');
     ok('settings API validates attendance policy, roles, and financial fields');
 
     // Version 1: late now counts.
@@ -926,13 +1018,18 @@ async function main() {
     });
     assert.equal(r.status, 201, 'settings version created');
     assert.equal(r.json.settings.interestRatePct, 5);
-    assert.equal(r.json.settings.penaltyRatePct, 3);
+    assert.equal(r.json.settings.penaltyRatePct, 10);
     assert.equal(r.json.settings.graceDays, 3);
     assert.equal(r.json.settings.maxLoanCentavos, 1000000);
     assert.equal(r.json.settings.attendanceRequiredCount, 4);
     assert.equal(r.json.settings.attendanceWindowSize, 5);
     assert.equal(r.json.settings.countLateAsPresent, true);
     assert.equal(r.json.settings.countExcusedAsPresent, false);
+    assert.equal(r.json.settings.membershipFeeCentavos, 2500);
+    assert.equal(r.json.settings.monthlyDuesCentavos, 2500);
+    assert.equal(r.json.settings.monthlyDuesDueDay, 1);
+    assert.equal(r.json.settings.absencePenaltyCentavos, 5000);
+    assert.equal(r.json.settings.newMemberRequiredMeetings, 3);
     assert.equal(r.json.settings.note, 'Late counts toward attendance');
 
     r = await call(`/api/members/${mariaId}`, { cookie });
@@ -1084,7 +1181,77 @@ async function main() {
     });
     assert.equal(r.status, 201, 'backdated loan B issued');
     assert.equal(r.json.loan.loanNo, 'L-0003');
+    const loanBId = r.json.loan.id;
     ok('two backdated loans issued for aging scenarios (L-0002, L-0003)');
+
+    // Expected assessed penalties/balances for the two overdue loans, using the
+    // shared pure finance helpers (10% per month, 3 grace days).
+    const schedRows = await sql.query<{
+      loan_no: string;
+      installment_no: number;
+      due_on: string;
+      principal_centavos: string;
+      interest_centavos: string;
+      penalty_centavos: string;
+      paid_principal_centavos: string;
+      paid_interest_centavos: string;
+      paid_penalty_centavos: string;
+    }>(
+      `SELECT l.loan_no, ls.installment_no, ls.due_on,
+              ls.principal_centavos, ls.interest_centavos, ls.penalty_centavos,
+              ls.paid_principal_centavos, ls.paid_interest_centavos, ls.paid_penalty_centavos
+         FROM loan_schedule ls
+         JOIN loans l ON l.id = ls.loan_id
+        WHERE l.loan_no IN ('L-0002', 'L-0003')
+        ORDER BY l.loan_no, ls.installment_no`,
+    );
+    const expectedSchedules = new Map<string, InstallmentState[]>();
+    for (const s of schedRows.rows) {
+      const list = expectedSchedules.get(s.loan_no) ?? [];
+      list.push({
+        installmentNo: s.installment_no,
+        dueOn: s.due_on,
+        principalCentavos: Number(s.principal_centavos),
+        interestCentavos: Number(s.interest_centavos),
+        penaltyCentavos: Number(s.penalty_centavos),
+        paidPrincipalCentavos: Number(s.paid_principal_centavos),
+        paidInterestCentavos: Number(s.paid_interest_centavos),
+        paidPenaltyCentavos: Number(s.paid_penalty_centavos),
+      });
+      expectedSchedules.set(s.loan_no, list);
+    }
+    const expectedAssessed = new Map<string, InstallmentState[]>();
+    const expectedBalances = new Map<string, ReturnType<typeof computeLoanBalances>>();
+    const expectedBuckets = new Map<string, ReturnType<typeof computeAgingBuckets>>();
+    for (const loanNo of ['L-0002', 'L-0003']) {
+      const assessed = assessSchedulePenalties(
+        expectedSchedules.get(loanNo) ?? [],
+        today,
+        3,
+        10,
+      );
+      expectedAssessed.set(loanNo, assessed);
+      expectedBalances.set(loanNo, computeLoanBalances(assessed, today, 3));
+      expectedBuckets.set(loanNo, computeAgingBuckets(assessed, today, 3));
+    }
+    const balA = expectedBalances.get('L-0002')!;
+    const balB = expectedBalances.get('L-0003')!;
+    const bucketsA = expectedBuckets.get('L-0002')!;
+    const bucketsB = expectedBuckets.get('L-0003')!;
+    const expectedTotalPenalty =
+      balA.outstandingPenaltyCentavos + balB.outstandingPenaltyCentavos;
+    const expectedTotalOutstanding = balA.totalOutstandingCentavos + balB.totalOutstandingCentavos;
+    const expectedAgingTotals = {
+      currentCentavos: bucketsA.currentCentavos + bucketsB.currentCentavos,
+      days1to30Centavos: bucketsA.days1to30Centavos + bucketsB.days1to30Centavos,
+      days31to60Centavos: bucketsA.days31to60Centavos + bucketsB.days31to60Centavos,
+      days61to90Centavos: bucketsA.days61to90Centavos + bucketsB.days61to90Centavos,
+      days90plusCentavos: bucketsA.days90plusCentavos + bucketsB.days90plusCentavos,
+      totalCentavos: bucketsA.totalCentavos + bucketsB.totalCentavos,
+    };
+    const pesos2 = (centavos: number) => (centavos / 100).toFixed(2);
+    assert.ok(expectedTotalPenalty > 0, 'overdue loans accrue penalty at 10%/month');
+    assert.equal(expectedTotalOutstanding, 157500 + expectedTotalPenalty);
 
     const reportFrom = addDays(today, -30);
     r = await call(`/api/reports?from=${reportFrom}&to=${today}`, { cookie });
@@ -1108,25 +1275,30 @@ async function main() {
         .amountCentavos,
       40000,
     );
+    assert.equal(
+      st30.income.lines.find((l: { account: string }) => l.account === 'MEMBERSHIP_FEE_INCOME')
+        .amountCentavos,
+      5000,
+    );
     assert.equal(st30.income.lines[0].account, 'DONATIONS_INCOME');
-    assert.equal(st30.income.totalIncomeCentavos, 1245000);
+    assert.equal(st30.income.totalIncomeCentavos, 1250000);
     assert.equal(st30.expenses.totalCentavos, 0);
     assert.deepEqual(st30.expenses.byCategory, []);
     assert.equal(st30.patronageDistributedCentavos, 0);
-    assert.equal(st30.surplusBeforePatronageCentavos, 1245000);
-    assert.equal(st30.netResultAfterDistributionCentavos, 1245000);
+    assert.equal(st30.surplusBeforePatronageCentavos, 1250000);
+    assert.equal(st30.netResultAfterDistributionCentavos, 1250000);
     assert.equal(st30.totalExpensesAndDistributionCentavos, 0);
 
     // Statement of financial position as of today.
     assert.equal(st30.position.cashOnHandCentavos, 1095000);
     assert.equal(st30.position.loansReceivableCentavos, 150000);
-    assert.equal(st30.position.otherCollectiblesCentavos, 0);
-    assert.equal(st30.position.collectiblesAndReceivablesCentavos, 150000);
-    assert.equal(st30.position.totalAssetsCentavos, 1245000);
+    assert.equal(st30.position.otherCollectiblesCentavos, 5000);
+    assert.equal(st30.position.collectiblesAndReceivablesCentavos, 155000);
+    assert.equal(st30.position.totalAssetsCentavos, 1250000);
     assert.equal(st30.position.beginningCapitalCentavos, 0);
     assert.equal(st30.position.capitalAdditionsCentavos, 0);
-    assert.equal(st30.position.netResultCentavos, 1245000);
-    assert.equal(st30.position.endingFundBalanceCentavos, 1245000);
+    assert.equal(st30.position.netResultCentavos, 1250000);
+    assert.equal(st30.position.endingFundBalanceCentavos, 1250000);
     assert.equal(st30.position.balanced, true, 'books balance');
 
     // Trial balance: assets first, then income, debits = credits.
@@ -1141,32 +1313,26 @@ async function main() {
       [
         ['CASH_ON_HAND', 1095000, 0],
         ['LOANS_RECEIVABLE', 150000, 0],
+        ['COLLECTIBLES', 5000, 0],
         ['MONTHLY_DUES_INCOME', 0, 1205000],
         ['INTEREST_INCOME', 0, 40000],
+        ['MEMBERSHIP_FEE_INCOME', 0, 5000],
       ],
     );
-    assert.equal(st30.trialBalance.totalDebitCentavos, 1245000);
-    assert.equal(st30.trialBalance.totalCreditCentavos, 1245000);
+    assert.equal(st30.trialBalance.totalDebitCentavos, 1250000);
+    assert.equal(st30.trialBalance.totalCreditCentavos, 1250000);
     assert.equal(st30.trialBalance.balanced, true);
 
-    // Portfolio + aging buckets: A = 34,999 (61–90) + 34,999 (31–60) +
-    // 35,002 (1–30); B = 52,500 (90+).
+    // Portfolio + aging buckets for the two overdue loans (including assessed penalties).
     assert.equal(report.portfolio.activeLoanCount, 2);
     assert.equal(report.portfolio.fullyPaidLoanCount, 1);
     assert.equal(report.portfolio.outstandingPrincipalCentavos, 150000);
     assert.equal(report.portfolio.outstandingInterestCentavos, 7500);
-    assert.equal(report.portfolio.outstandingPenaltyCentavos, 0);
-    assert.equal(report.portfolio.totalOutstandingCentavos, 157500);
+    assert.equal(report.portfolio.outstandingPenaltyCentavos, expectedTotalPenalty);
+    assert.equal(report.portfolio.totalOutstandingCentavos, expectedTotalOutstanding);
     assert.equal(report.portfolio.overdueLoanCount, 2);
     assert.equal(report.portfolio.overdueMemberCount, 1);
-    assert.deepEqual(report.agingTotals, {
-      currentCentavos: 0,
-      days1to30Centavos: 35002,
-      days31to60Centavos: 34999,
-      days61to90Centavos: 34999,
-      days90plusCentavos: 52500,
-      totalCentavos: 157500,
-    });
+    assert.deepEqual(report.agingTotals, expectedAgingTotals);
     assert.equal(report.agingByMember.length, 1);
     assert.equal(report.agingByMember[0].memberNo, 'M-0002');
     assert.equal(report.agingByMember[0].activeLoanCount, 2);
@@ -1177,12 +1343,12 @@ async function main() {
     assert.equal(report.overdueLoans[1].loanNo, 'L-0002');
     assert.equal(report.overdueLoans[0].overdueInstallments, 1);
     assert.equal(report.overdueLoans[1].overdueInstallments, 3);
-    assert.equal(report.overdueLoans[1].outstandingTotalCentavos, 105000);
+    assert.equal(report.overdueLoans[1].outstandingTotalCentavos, balA.totalOutstandingCentavos);
     ok('financial statements, financial position, trial balance, aging buckets and overdue list reconcile');
 
     r = await call(`/api/reports?from=2000-01-01&to=${today}`, { cookie: auditorCookie });
     assert.equal(r.status, 200, 'auditor can read reports');
-    assert.equal(r.json.statements.income.totalIncomeCentavos, 1245000, 'all-time income');
+    assert.equal(r.json.statements.income.totalIncomeCentavos, 1250000, 'all-time income');
     assert.equal(r.json.statements.expenses.totalCentavos, 0, 'all-time expenses');
     assert.equal(r.json.statements.position.beginningCapitalCentavos, 0, 'no opening yet');
     assert.equal(
@@ -1191,7 +1357,7 @@ async function main() {
       'all-time ending fund equals total assets',
     );
     assert.equal(r.json.statements.position.balanced, true);
-    assert.equal(r.json.statements.trialBalance.totalDebitCentavos, 1245000);
+    assert.equal(r.json.statements.trialBalance.totalDebitCentavos, 1250000);
     assert.equal(r.json.statements.trialBalance.balanced, true);
     ok('auditor reads reports; all-time statements stay balanced and reconcile');
 
@@ -1208,8 +1374,8 @@ async function main() {
     assert.equal(statement.totals.penaltyPaidCentavos, 0);
     assert.equal(statement.totals.outstandingPrincipalCentavos, 150000);
     assert.equal(statement.totals.outstandingInterestCentavos, 7500);
-    assert.equal(statement.totals.outstandingPenaltyCentavos, 0);
-    assert.equal(statement.totals.totalOutstandingCentavos, 157500);
+    assert.equal(statement.totals.outstandingPenaltyCentavos, expectedTotalPenalty);
+    assert.equal(statement.totals.totalOutstandingCentavos, expectedTotalOutstanding);
     assert.equal(statement.contributions.length, 2);
     assert.equal(statement.contributions[0].category, 'monthly_dues');
     assert.equal(statement.contributions[0].memberName, 'Maria Santos');
@@ -1235,10 +1401,11 @@ async function main() {
     assert.ok(r.text.includes('Hiusa Fund - Financial Statements'));
     assert.ok(r.text.includes('Beginning Capital') && r.text.includes('0.00'));
     assert.ok(r.text.includes('Statement of Income') && r.text.includes('Monthly Dues'));
-    assert.ok(r.text.includes('TOTAL INCOME') && r.text.includes('12450.00'));
+    assert.ok(r.text.includes('Membership Fee') && r.text.includes('50.00'));
+    assert.ok(r.text.includes('TOTAL INCOME') && r.text.includes('12500.00'));
     assert.ok(r.text.includes('Cash on Hand') && r.text.includes('10950.00'));
-    assert.ok(r.text.includes('TOTAL ASSETS') && r.text.includes('12450.00'));
-    assert.ok(r.text.includes('ENDING FUND BALANCE') && r.text.includes('12450.00'));
+    assert.ok(r.text.includes('TOTAL ASSETS') && r.text.includes('12500.00'));
+    assert.ok(r.text.includes('ENDING FUND BALANCE') && r.text.includes('12500.00'));
     assert.ok(r.text.includes('Books balanced') && r.text.includes('YES'));
     assert.ok(r.text.includes('Trial Balance') && r.text.includes('Debit = Credit'));
     ok('financial statements CSV downloads with paper-style statements and trial balance');
@@ -1251,8 +1418,10 @@ async function main() {
       (r.headers.get('content-disposition') ?? '').includes(`hiusa-loan-aging-${today}.csv`),
     );
     assert.ok(r.text.includes('M-0002') && r.text.includes('Maria Santos'));
-    assert.ok(r.text.includes('350.02') && r.text.includes('349.99'));
-    assert.ok(r.text.includes('525.00') && r.text.includes('1575.00'));
+    assert.ok(r.text.includes(pesos2(expectedAgingTotals.days1to30Centavos)));
+    assert.ok(r.text.includes(pesos2(expectedAgingTotals.days31to60Centavos)));
+    assert.ok(r.text.includes(pesos2(expectedAgingTotals.days90plusCentavos)));
+    assert.ok(r.text.includes(pesos2(expectedAgingTotals.totalCentavos)));
     assert.ok(r.text.includes('TOTAL'));
 
     r = await call(`/api/reports/export?type=overdue&from=${reportFrom}&to=${today}`, { cookie });
@@ -1261,7 +1430,8 @@ async function main() {
       (r.headers.get('content-disposition') ?? '').includes(`hiusa-overdue-loans-${today}.csv`),
     );
     assert.ok(r.text.includes('L-0002') && r.text.includes('L-0003'));
-    assert.ok(r.text.includes('1050.00'));
+    assert.ok(r.text.includes(pesos2(balA.totalOutstandingCentavos)));
+    assert.ok(r.text.includes(pesos2(balA.outstandingPenaltyCentavos)));
 
     r = await call(`/api/reports/export?type=member&memberId=${mariaId}`, {
       cookie: auditorCookie,
@@ -1274,7 +1444,7 @@ async function main() {
     );
     assert.ok(r.text.includes('Hiusa Fund - Member Statement'));
     assert.ok(r.text.includes('CON-0001') && r.text.includes('RCP-0001'));
-    assert.ok(r.text.includes('L-0003') && r.text.includes('1575.00'));
+    assert.ok(r.text.includes('L-0003') && r.text.includes(pesos2(expectedTotalOutstanding)));
     ok('aging, overdue-loans and member-statement CSV exports contain the right data');
 
     // ---------- finance modules: expenses, patronage, collectibles, opening ----------
@@ -1505,7 +1675,7 @@ async function main() {
     assert.equal(r.status, 201, 'collectible charged');
     const col = r.json.collectible;
     const colId = col.id;
-    assert.equal(col.collectibleNo, 'COL-0001');
+    assert.equal(col.collectibleNo, 'COL-0004');
     assert.equal(col.memberNo, 'M-0002');
     assert.equal(col.memberName, 'Maria Santos');
     assert.equal(col.category, 'monthly_dues');
@@ -1528,9 +1698,9 @@ async function main() {
     r = await call('/api/collectibles?limit=200', { cookie: auditorCookie });
     assert.equal(r.status, 200);
     assert.deepEqual(r.json.summary, {
-      outstandingCentavos: 40000,
-      collectibleCount: 1,
-      openCount: 1,
+      outstandingCentavos: 45000,
+      collectibleCount: 3,
+      openCount: 3,
     });
 
     // Overpayment is rejected before any money moves.
@@ -1556,7 +1726,7 @@ async function main() {
     });
     assert.equal(r.status, 201, 'partial collectible payment recorded');
     assert.equal(r.json.payment.paymentNo, 'CP-0001');
-    assert.equal(r.json.payment.collectibleNo, 'COL-0001');
+    assert.equal(r.json.payment.collectibleNo, 'COL-0004');
     assert.equal(r.json.payment.memberNo, 'M-0002');
     assert.equal(r.json.payment.amountCentavos, 15000);
     assert.equal(r.json.collectible.paidCentavos, 15000);
@@ -1594,9 +1764,9 @@ async function main() {
     r = await call('/api/collectibles?limit=200', { cookie });
     assert.equal(r.status, 200);
     assert.deepEqual(r.json.summary, {
-      outstandingCentavos: 0,
-      collectibleCount: 1,
-      openCount: 0,
+      outstandingCentavos: 5000,
+      collectibleCount: 3,
+      openCount: 2,
     });
     assert.equal(r.json.collectibles[0].status, 'paid');
     assert.equal(r.json.collectibles[0].paidCentavos, 40000);
@@ -1647,7 +1817,7 @@ async function main() {
       financeAudit.rows.map((row: { action: string; n: number }) => [row.action, row.n]),
     );
     assert.deepEqual(financeAuditCounts, {
-      'collectible.create': 1,
+      'collectible.create': 4,
       'collectible.payment': 2,
       'expense.create': 1,
       'fund.opening': 1,
@@ -1664,7 +1834,7 @@ async function main() {
         newEntryTypes.rows.map((row: { entry_type: string; n: number }) => [row.entry_type, row.n]),
       ),
       {
-        collectible_charge: 1,
+        collectible_charge: 4,
         collectible_payment: 2,
         expense: 1,
         opening_balance: 1,
@@ -1688,25 +1858,25 @@ async function main() {
     assert.equal(incomeByAccount.DONATIONS_INCOME, 10000);
     assert.equal(incomeByAccount.MONTHLY_DUES_INCOME, 1245000, 'dues receipts + dues collectible');
     assert.equal(incomeByAccount.INTEREST_INCOME, 40000);
-    assert.equal(incomeByAccount.MEMBERSHIP_FEE_INCOME, 0);
-    assert.equal(fin.income.totalIncomeCentavos, 1295000);
+    assert.equal(incomeByAccount.MEMBERSHIP_FEE_INCOME, 5000);
+    assert.equal(fin.income.totalIncomeCentavos, 1300000);
     assert.equal(fin.expenses.totalCentavos, 25000);
     assert.deepEqual(fin.expenses.byCategory, [{ category: 'Utilities', amountCentavos: 25000 }]);
     assert.equal(fin.patronageDistributedCentavos, 15000);
-    assert.equal(fin.surplusBeforePatronageCentavos, 1270000);
+    assert.equal(fin.surplusBeforePatronageCentavos, 1275000);
     assert.equal(fin.totalExpensesAndDistributionCentavos, 40000);
-    assert.equal(fin.netResultAfterDistributionCentavos, 1255000);
+    assert.equal(fin.netResultAfterDistributionCentavos, 1260000);
 
     assert.deepEqual(fin.position, {
       cashOnHandCentavos: 1605000,
       loansReceivableCentavos: 150000,
-      otherCollectiblesCentavos: 25000,
-      collectiblesAndReceivablesCentavos: 175000,
-      totalAssetsCentavos: 1780000,
+      otherCollectiblesCentavos: 30000,
+      collectiblesAndReceivablesCentavos: 180000,
+      totalAssetsCentavos: 1785000,
       beginningCapitalCentavos: 525000,
-      netResultCentavos: 1255000,
+      netResultCentavos: 1260000,
       capitalAdditionsCentavos: 0,
-      endingFundBalanceCentavos: 1780000,
+      endingFundBalanceCentavos: 1785000,
       balanced: true,
     });
 
@@ -1721,17 +1891,18 @@ async function main() {
       [
         ['CASH_ON_HAND', 1605000, 0],
         ['LOANS_RECEIVABLE', 150000, 0],
-        ['COLLECTIBLES', 25000, 0],
+        ['COLLECTIBLES', 30000, 0],
         ['EXPENSES', 25000, 0],
         ['PATRONAGE_DISTRIBUTED', 15000, 0],
         ['BEGINNING_CAPITAL', 0, 525000],
         ['DONATIONS_INCOME', 0, 10000],
         ['MONTHLY_DUES_INCOME', 0, 1245000],
         ['INTEREST_INCOME', 0, 40000],
+        ['MEMBERSHIP_FEE_INCOME', 0, 5000],
       ],
     );
-    assert.equal(fin.trialBalance.totalDebitCentavos, 1820000);
-    assert.equal(fin.trialBalance.totalCreditCentavos, 1820000);
+    assert.equal(fin.trialBalance.totalDebitCentavos, 1825000);
+    assert.equal(fin.trialBalance.totalCreditCentavos, 1825000);
     assert.equal(fin.trialBalance.balanced, true);
     ok('statements reconcile: income, expenses, patronage, position and trial balance');
 
@@ -1748,15 +1919,16 @@ async function main() {
     assert.ok(r.text.includes('Beginning Capital') && r.text.includes('5250.00'));
     assert.ok(r.text.includes('Donations') && r.text.includes('100.00'));
     assert.ok(r.text.includes('Monthly Dues') && r.text.includes('12450.00'));
-    assert.ok(r.text.includes('TOTAL INCOME') && r.text.includes('12950.00'));
+    assert.ok(r.text.includes('Membership Fee') && r.text.includes('50.00'));
+    assert.ok(r.text.includes('TOTAL INCOME') && r.text.includes('13000.00'));
     assert.ok(r.text.includes('- Utilities') && r.text.includes('250.00'));
     assert.ok(r.text.includes('Patronage Distributed to Members') && r.text.includes('150.00'));
     assert.ok(r.text.includes('TOTAL EXPENSES AND DISTRIBUTION') && r.text.includes('400.00'));
-    assert.ok(r.text.includes('Net Surplus After Distribution') && r.text.includes('12550.00'));
-    assert.ok(r.text.includes('TOTAL ASSETS') && r.text.includes('17800.00'));
-    assert.ok(r.text.includes('ENDING FUND BALANCE') && r.text.includes('17800.00'));
+    assert.ok(r.text.includes('Net Surplus After Distribution') && r.text.includes('12600.00'));
+    assert.ok(r.text.includes('TOTAL ASSETS') && r.text.includes('17850.00'));
+    assert.ok(r.text.includes('ENDING FUND BALANCE') && r.text.includes('17850.00'));
     assert.ok(r.text.includes('Debit = Credit'));
-    assert.ok(r.text.includes('18200.00'));
+    assert.ok(r.text.includes('18250.00'));
     assert.ok(r.text.includes('Books balanced'));
     ok('financial statements CSV carries all paper-style statements and trial balance');
 
@@ -1768,6 +1940,98 @@ async function main() {
     assert.ok(r.text.includes('Category') && r.text.includes('Monthly Dues'));
     assert.ok(r.text.includes('CON-0001') && r.text.includes('Maria Santos'));
     ok('member statement CSV includes income category and source');
+
+    // Overdue penalty is assessed, persisted, and allocated before principal/interest.
+    const assessedB = expectedAssessed.get('L-0003')!;
+    const assessedPenaltyB = assessedB[0].penaltyCentavos;
+    assert.ok(assessedPenaltyB > 0, 'L-0003 accrued a monthly penalty');
+    r = await call('/api/payments', {
+      method: 'POST',
+      cookie,
+      body: {
+        loanId: loanBId,
+        amountPesos: assessedPenaltyB / 100,
+        method: 'cash',
+        receivedOn: today,
+        idempotencyKey: 'pay-penalty-b',
+      },
+    });
+    assert.equal(r.status, 201, 'penalty payment accepted');
+    assert.equal(r.json.receipt.allocation.penalty, assessedPenaltyB);
+    assert.equal(r.json.receipt.allocation.interest, 0);
+    assert.equal(r.json.receipt.allocation.principal, 0);
+    assert.equal(
+      r.json.receipt.loanRemainingBalanceAfterCentavos,
+      balB.totalOutstandingCentavos - assessedPenaltyB,
+    );
+    const persistedB = await sql.query(
+      `SELECT ls.penalty_centavos, ls.paid_penalty_centavos,
+              l.outstanding_principal_centavos, l.outstanding_interest_centavos,
+              l.outstanding_penalty_centavos
+         FROM loan_schedule ls
+         JOIN loans l ON l.id = ls.loan_id
+        WHERE l.id = $1`,
+      [loanBId],
+    );
+    assert.equal(Number(persistedB.rows[0].penalty_centavos), assessedPenaltyB);
+    assert.equal(Number(persistedB.rows[0].paid_penalty_centavos), assessedPenaltyB);
+    assert.equal(Number(persistedB.rows[0].outstanding_principal_centavos), 50000);
+    assert.equal(Number(persistedB.rows[0].outstanding_interest_centavos), 2500);
+    assert.equal(Number(persistedB.rows[0].outstanding_penalty_centavos), 0);
+    r = await call(`/api/loans/${loanBId}`, { cookie });
+    assert.equal(r.status, 200);
+    assert.equal(r.json.loan.outstandingPenaltyCentavos, 0);
+    assert.equal(r.json.loan.outstandingPrincipalCentavos, 50000);
+    assert.equal(r.json.loan.outstandingInterestCentavos, 2500);
+    ok('overdue 10%/month penalty is persisted and allocated first on payment');
+
+    // Monthly dues batch charge: active members only, idempotent per month.
+    const duesMonth = today.slice(0, 7);
+    r = await call('/api/collectibles/monthly-dues', {
+      method: 'POST',
+      cookie: auditorCookie,
+      body: { month: duesMonth },
+    });
+    assert.equal(r.status, 403, 'auditor cannot charge monthly dues');
+    r = await call('/api/collectibles/monthly-dues', {
+      method: 'POST',
+      cookie,
+      body: { month: '2026-13' },
+    });
+    assert.equal(r.status, 400, 'invalid dues month rejected');
+    r = await call('/api/collectibles/monthly-dues', {
+      method: 'POST',
+      cookie,
+      body: { month: duesMonth },
+    });
+    assert.equal(r.status, 201, 'monthly dues charged');
+    assert.equal(r.json.month, duesMonth);
+    assert.equal(r.json.dueDay, 1);
+    assert.equal(r.json.dueDate, `${duesMonth}-01`);
+    assert.equal(r.json.amountCentavos, 2500);
+    assert.equal(r.json.createdCount, 1, 'only active member charged');
+    assert.equal(r.json.skippedCount, 0);
+    assert.equal(r.json.totalChargedCentavos, 2500);
+    assert.equal(r.json.created.length, 1);
+    assert.equal(r.json.created[0].memberNo, 'M-0002');
+    r = await call('/api/collectibles/monthly-dues', {
+      method: 'POST',
+      cookie,
+      body: { month: duesMonth },
+    });
+    assert.equal(r.status, 201);
+    assert.equal(r.json.createdCount, 0);
+    assert.equal(r.json.skippedCount, 1);
+    assert.equal(r.json.totalChargedCentavos, 0);
+    r = await call('/api/collectibles?limit=200', { cookie });
+    const duesCharge = r.json.collectibles.find(
+      (c: { source: string }) => c.source === 'monthly_dues',
+    );
+    assert.ok(duesCharge, 'monthly dues collectible listed');
+    assert.equal(duesCharge.amountCentavos, 2500);
+    assert.equal(duesCharge.periodMonth, duesMonth);
+    assert.equal(duesCharge.category, 'monthly_dues');
+    ok('monthly dues batch charges active members once per month and is role-restricted');
 
     // ---------- staff account management (super admin) ----------
     r = await call('/api/users');

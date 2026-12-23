@@ -36,6 +36,8 @@ interface CollectibleRow {
   amount_centavos: number;
   paid_centavos: number;
   charged_on: string;
+  source: Collectible['source'];
+  period_month: string | null;
   journal_entry_id: string;
   created_by: string;
   created_by_name: string;
@@ -69,6 +71,8 @@ function mapCollectible(row: CollectibleRow): Collectible {
     balanceCentavos: Math.max(0, amountCentavos - paidCentavos),
     status: collectibleStatus(amountCentavos, paidCentavos),
     chargedOn: row.charged_on,
+    source: row.source ?? 'manual',
+    periodMonth: row.period_month ?? null,
     journalEntryId: row.journal_entry_id,
     createdBy: row.created_by,
     createdByName: row.created_by_name,
@@ -96,7 +100,7 @@ async function listCollectibles(req: VercelRequest, res: VercelResponse): Promis
             c.category, c.description, c.amount_centavos,
             COALESCE(SUM(cp.amount_centavos) FILTER (WHERE cp.voided_at IS NULL), 0)::bigint
               AS paid_centavos,
-            c.charged_on, c.journal_entry_id, c.created_by,
+            c.charged_on, c.source, c.period_month, c.journal_entry_id, c.created_by,
             u.display_name AS created_by_name, c.voided_at, c.void_reason, c.created_at
        FROM collectibles c
        JOIN members m ON m.id = c.member_id
@@ -175,11 +179,11 @@ async function createCollectible(req: VercelRequest, res: VercelResponse): Promi
       const { rows } = await tx.query<Omit<CollectibleRow, 'paid_centavos'> & { paid_centavos: number }>(
         `INSERT INTO collectibles (
            collectible_no, member_id, category, description, amount_centavos, charged_on,
-           journal_entry_id, created_by, idempotency_key
+           journal_entry_id, created_by, idempotency_key, source
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'manual')
          RETURNING id, collectible_no, member_id, category, description, amount_centavos,
-                   charged_on, journal_entry_id, created_by, voided_at, void_reason, created_at,
+                   charged_on, source, period_month, journal_entry_id, created_by, voided_at, void_reason, created_at,
                    0::bigint AS paid_centavos, $10::text AS member_no, $11::text AS member_name,
                    $12::text AS created_by_name`,
         [
@@ -216,6 +220,7 @@ async function createCollectible(req: VercelRequest, res: VercelResponse): Promi
           description,
           amountCentavos,
           chargedOn,
+          source: 'manual',
         },
         ip: clientIp(req) ?? forwardedIp(req),
       });

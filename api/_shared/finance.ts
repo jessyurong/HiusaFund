@@ -117,6 +117,34 @@ export function computePenaltyCentavos(
 }
 
 /**
+ * Accrue overdue penalties onto the schedule without mutating the input.
+ * Each overdue installment's penalty is the greater of its stored penalty
+ * (so already-assessed or paid penalties never shrink) and the computed
+ * monthly penalty on its unpaid principal + interest.
+ */
+export function assessSchedulePenalties(
+  schedule: readonly InstallmentState[],
+  asOfDate: string,
+  graceDays: number,
+  penaltyRatePct: number,
+): InstallmentState[] {
+  return schedule.map((inst) => {
+    const remainingPrincipal = Math.max(0, inst.principalCentavos - inst.paidPrincipalCentavos);
+    const remainingInterest = Math.max(0, inst.interestCentavos - inst.paidInterestCentavos);
+    const unpaidBase = remainingPrincipal + remainingInterest;
+    const floor = Math.max(inst.penaltyCentavos, inst.paidPenaltyCentavos);
+    const graceDue = addDays(inst.dueOn, Math.max(0, graceDays));
+    if (unpaidBase <= 0 || asOfDate <= graceDue || !Number.isFinite(penaltyRatePct) || penaltyRatePct <= 0) {
+      return floor === inst.penaltyCentavos ? inst : { ...inst, penaltyCentavos: floor };
+    }
+    const overdueMonths = Math.max(1, monthsBetween(inst.dueOn, asOfDate));
+    const computed = computePenaltyCentavos(unpaidBase, penaltyRatePct, overdueMonths);
+    const penaltyCentavos = Math.max(floor, computed);
+    return penaltyCentavos === inst.penaltyCentavos ? inst : { ...inst, penaltyCentavos };
+  });
+}
+
+/**
  * Split integer centavos evenly across `parts`, placing any remainder on the
  * final entry so the sum always equals `total` to the exact centavo.
  */

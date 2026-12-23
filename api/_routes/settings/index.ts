@@ -18,6 +18,21 @@ import {
   requireNumberInRange,
 } from '../../_lib/validate';
 import { manilaToday } from '../../_shared/dates';
+import { pesosToCentavos } from '../../_shared/money';
+
+function optionalNonNegativeCentavos(value: unknown, field: string): number {
+  if (value === undefined || value === null || value === '') return 0;
+  let centavos: number;
+  try {
+    centavos = pesosToCentavos(value as string | number);
+  } catch (err) {
+    throw badRequest(`${field} must be a valid non-negative peso amount.`);
+  }
+  if (!Number.isFinite(centavos) || centavos < 0) {
+    throw badRequest(`${field} must be a valid non-negative peso amount.`);
+  }
+  return centavos;
+}
 
 export default handler(async (req: VercelRequest, res: VercelResponse) => {
   requireMethod(req, 'GET', 'POST');
@@ -91,6 +106,30 @@ async function createSettings(req: VercelRequest, res: VercelResponse): Promise<
     body.countExcusedAsPresent,
     'Count excused as present',
   );
+  const membershipFeeCentavos = optionalNonNegativeCentavos(
+    body.membershipFeePesos ?? body.membershipFee,
+    'Membership fee',
+  );
+  const monthlyDuesCentavos = optionalNonNegativeCentavos(
+    body.monthlyDuesPesos ?? body.monthlyDues,
+    'Monthly dues',
+  );
+  const monthlyDuesDueDay = requireIntegerInRange(
+    body.monthlyDuesDueDay,
+    'Monthly dues due day',
+    1,
+    28,
+  );
+  const absencePenaltyCentavos = optionalNonNegativeCentavos(
+    body.absencePenaltyPesos ?? body.absencePenalty,
+    'Absence penalty',
+  );
+  const newMemberRequiredMeetings = requireIntegerInRange(
+    body.newMemberRequiredMeetings,
+    'New member required meetings',
+    0,
+    24,
+  );
   const note = optionalString(body.note, 'Note', 500);
 
   const created = await withTransaction(async (tx) => {
@@ -99,9 +138,11 @@ async function createSettings(req: VercelRequest, res: VercelResponse): Promise<
       `INSERT INTO settings (
          effective_from, interest_rate_pct, penalty_rate_pct, grace_days, max_loan_centavos,
          attendance_required_count, attendance_window_size,
-         count_late_as_present, count_excused_as_present, note, created_by
+         count_late_as_present, count_excused_as_present,
+         membership_fee_centavos, monthly_dues_centavos, monthly_dues_due_day,
+         absence_penalty_centavos, new_member_required_meetings, note, created_by
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
        RETURNING *`,
       [
         effectiveFrom,
@@ -113,6 +154,11 @@ async function createSettings(req: VercelRequest, res: VercelResponse): Promise<
         attendanceWindowSize,
         countLateAsPresent,
         countExcusedAsPresent,
+        membershipFeeCentavos,
+        monthlyDuesCentavos,
+        monthlyDuesDueDay,
+        absencePenaltyCentavos,
+        newMemberRequiredMeetings,
         note,
         actor.id,
       ],

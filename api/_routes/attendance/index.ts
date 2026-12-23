@@ -5,6 +5,7 @@ import { writeAudit } from '../../_lib/audit';
 import { badRequest, conflict, isUniqueViolation } from '../../_lib/errors';
 import { clientIp, handler, json, readBody, requireMethod } from '../../_lib/http';
 import { getActiveSettings } from '../../_lib/ledger';
+import { chargeAbsencePenalty } from '../../_lib/fees';
 import {
   assertMembersExist,
   getMeetingById,
@@ -85,6 +86,20 @@ async function createMeeting(req: VercelRequest, res: VercelResponse): Promise<v
 
       const meeting = await getMeetingById(tx, meetingId);
       if (!meeting) throw badRequest('Could not load the saved meeting.');
+
+      const ip = clientIp(req) ?? forwardedIp(req);
+      for (const record of meeting.records) {
+        if (record.status !== 'absent') continue;
+        await chargeAbsencePenalty(tx, {
+          meetingId,
+          meetingDate,
+          memberId: record.memberId,
+          memberNo: record.memberNo ?? '',
+          memberName: record.memberName ?? '',
+          actor,
+          ip,
+        });
+      }
 
       await writeAudit(tx, actor, {
         action: 'meeting.create',

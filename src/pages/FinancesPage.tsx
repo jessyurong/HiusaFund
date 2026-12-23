@@ -34,6 +34,13 @@ const TABS: ReadonlyArray<{ value: Tab; label: string }> = [
   { value: 'opening', label: 'Opening' },
 ];
 
+const SOURCE_LABELS: Record<NonNullable<Collectible['source']>, string> = {
+  manual: 'Manual',
+  membership_fee: 'Membership fee',
+  monthly_dues: 'Monthly dues',
+  absence_penalty: 'Absence penalty',
+};
+
 const COLLECTIBLE_STATUS_META: Record<
   Collectible['status'],
   { label: string; tone: string }
@@ -478,6 +485,75 @@ function CollectibleModal({
   );
 }
 
+function MonthlyDuesModal({
+  onClose,
+  onSaved,
+}: {
+  onClose: () => void;
+  onSaved: (message: string) => void;
+}) {
+  const [month, setMonth] = useState(manilaToday().slice(0, 7));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const once = useSubmitOnce();
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    void once(async () => {
+      setBusy(true);
+      setError(null);
+      try {
+        const data = await api<{
+          month: string;
+          createdCount: number;
+          skippedCount: number;
+          totalChargedCentavos: number;
+        }>('/api/collectibles/monthly-dues', {
+          method: 'POST',
+          body: { month },
+        });
+        onSaved(
+          `Monthly dues for ${data.month}: charged ${data.createdCount} member(s) ${formatCentavos(
+            data.totalChargedCentavos,
+          )}${data.skippedCount > 0 ? `, skipped ${data.skippedCount} already charged` : ''}.`,
+        );
+      } catch (err) {
+        setError(errorMessage(err, 'Could not charge monthly dues.'));
+      } finally {
+        setBusy(false);
+      }
+    });
+  };
+
+  return (
+    <Modal title="Charge monthly dues" onClose={onClose}>
+      {error ? (
+        <div className="banner banner-error" role="alert">
+          {error}
+        </div>
+      ) : null}
+      <p className="report-note" style={{ marginTop: 0 }}>
+        Charges the configured monthly dues to every active member who has not yet been charged for
+        the selected month. Uses the amount and due day from Settings.
+      </p>
+      <form onSubmit={submit} className="stack">
+        <label className="field">
+          <span>Month *</span>
+          <input
+            type="month"
+            value={month}
+            onChange={(e) => setMonth(e.target.value)}
+            required
+          />
+        </label>
+        <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
+          {busy ? 'Charging…' : 'Charge monthly dues'}
+        </button>
+      </form>
+    </Modal>
+  );
+}
+
 function CollectiblePayModal({
   collectible,
   onClose,
@@ -628,6 +704,7 @@ export default function FinancesPage() {
   const [showExpense, setShowExpense] = useState(false);
   const [showPatronage, setShowPatronage] = useState(false);
   const [showCollectible, setShowCollectible] = useState(false);
+  const [showMonthlyDues, setShowMonthlyDues] = useState(false);
   const [payTarget, setPayTarget] = useState<Collectible | null>(null);
 
   const [openingCash, setOpeningCash] = useState('');
@@ -688,6 +765,7 @@ export default function FinancesPage() {
     setShowExpense(false);
     setShowPatronage(false);
     setShowCollectible(false);
+    setShowMonthlyDues(false);
     setPayTarget(null);
     setFlash(message);
     void loadAll();
@@ -931,13 +1009,22 @@ export default function FinancesPage() {
                   </p>
                 </div>
                 {canWrite ? (
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    onClick={() => setShowCollectible(true)}
-                  >
-                    Add collectible
-                  </button>
+                  <div className="report-actions">
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => setShowMonthlyDues(true)}
+                    >
+                      Charge monthly dues
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      onClick={() => setShowCollectible(true)}
+                    >
+                      Add collectible
+                    </button>
+                  </div>
                 ) : null}
               </div>
               {collectibles.length === 0 ? (
@@ -950,7 +1037,8 @@ export default function FinancesPage() {
                       <div key={item.id} className="member-card member-card-static">
                         <div className="member-main">
                           <div className="m-no">
-                            {item.collectibleNo} · {incomeCategoryLabel(item.category)}{' '}
+                            {item.collectibleNo} · {incomeCategoryLabel(item.category)} ·{' '}
+                            {SOURCE_LABELS[item.source ?? 'manual']}{' '}
                             <span className={`pill ${meta.tone}`}>{meta.label}</span>
                           </div>
                           <strong>
@@ -1126,6 +1214,12 @@ export default function FinancesPage() {
         <CollectibleModal
           members={members}
           onClose={() => setShowCollectible(false)}
+          onSaved={afterSaved}
+        />
+      ) : null}
+      {showMonthlyDues ? (
+        <MonthlyDuesModal
+          onClose={() => setShowMonthlyDues(false)}
           onSaved={afterSaved}
         />
       ) : null}

@@ -120,7 +120,9 @@ export default function AttendancePage() {
               Attend at least <strong>{rules.requiredCount}</strong> of the last{' '}
               <strong>{rules.windowSize}</strong> meetings. Late arrivals{' '}
               <strong>{rules.lateCounts ? 'count' : 'do not count'}</strong>; excused absences{' '}
-              <strong>{rules.excusedCounts ? 'count' : 'do not count'}</strong>.
+              <strong>{rules.excusedCounts ? 'count' : 'do not count'}</strong>. New members need
+              to attend their required number of meetings before borrowing; absent members are
+              automatically charged the absence penalty.
             </p>
           </div>
           <Link to="/settings" className="btn btn-ghost btn-sm">

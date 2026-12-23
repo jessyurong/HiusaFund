@@ -13,6 +13,7 @@ import {
   requireString,
 } from '../../_lib/validate';
 import { getActiveSettings } from '../../_lib/ledger';
+import { createCollectibleCharge } from '../../_lib/fees';
 import { getMemberAttendanceSummaries } from '../../_lib/attendance';
 import { manilaToday } from '../../_shared/dates';
 import type { Member } from '../../_shared/domain';
@@ -98,6 +99,22 @@ async function createMember(req: VercelRequest, res: VercelResponse): Promise<vo
       [memberNo, fullName, phone, address, joinedOn, notes],
     );
     const row = rows[0];
+    const settings = await getActiveSettings(tx, joinedOn);
+    const membershipFeeCentavos = settings ? Number(settings.membership_fee_centavos) : 0;
+    if (membershipFeeCentavos > 0) {
+      await createCollectibleCharge(tx, {
+        memberId: row.id,
+        memberNo: row.member_no,
+        memberName: row.full_name,
+        category: 'membership_fee',
+        description: `Membership Fee — ${row.member_no}`,
+        amountCentavos: membershipFeeCentavos,
+        chargedOn: joinedOn,
+        source: 'membership_fee',
+        actor,
+        ip: clientIp(req) ?? forwardedIp(req),
+      });
+    }
     await writeAudit(tx, actor, {
       action: 'member.create',
       entityType: 'member',

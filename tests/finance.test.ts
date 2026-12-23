@@ -8,6 +8,7 @@ import {
   computeLoanBalances,
   computePenaltyCentavos,
   evaluateSchedule,
+  assessSchedulePenalties,
   isBalancedJournal,
   splitCentavosEvenly,
 } from '../api/_shared/finance';
@@ -71,6 +72,66 @@ describe('interest and penalty calculations', () => {
     assert.equal(computePenaltyCentavos(100000, 3, 0), 0);
     assert.equal(computePenaltyCentavos(0, 3, 3), 0);
     assert.equal(computePenaltyCentavos(100000, 0, 3), 0);
+  });
+});
+
+describe('assessSchedulePenalties', () => {
+  const base = {
+    installmentNo: 1,
+    dueOn: '2026-02-01',
+    principalCentavos: 100000,
+    interestCentavos: 5000,
+    penaltyCentavos: 0,
+    paidPrincipalCentavos: 0,
+    paidInterestCentavos: 0,
+    paidPenaltyCentavos: 0,
+  };
+
+  it('does not accrue penalty within grace period', () => {
+    assert.equal(assessSchedulePenalties([base], '2026-02-04', 3, 10)[0].penaltyCentavos, 0);
+    assert.equal(assessSchedulePenalties([base], '2026-02-01', 3, 10)[0].penaltyCentavos, 0);
+  });
+
+  it('accrues 10% per month on unpaid principal + interest after grace', () => {
+    const oneMonth = assessSchedulePenalties([base], '2026-02-05', 3, 10)[0];
+    assert.equal(oneMonth.penaltyCentavos, 10500); // ₱1,050 * 10%
+    const threeMonths = assessSchedulePenalties([base], '2026-05-02', 3, 10)[0];
+    assert.equal(threeMonths.penaltyCentavos, 31500);
+  });
+
+  it('preserves stored and paid penalty as a floor', () => {
+    const stored = { ...base, penaltyCentavos: 20000 };
+    assert.equal(
+      assessSchedulePenalties([stored], '2026-02-05', 3, 10)[0].penaltyCentavos,
+      20000,
+    );
+    const paid = { ...base, paidPenaltyCentavos: 15000 };
+    assert.equal(
+      assessSchedulePenalties([paid], '2026-02-05', 3, 10)[0].penaltyCentavos,
+      15000,
+    );
+  });
+
+  it('charges no penalty once principal and interest are paid', () => {
+    const paidOff = {
+      ...base,
+      paidPrincipalCentavos: 100000,
+      paidInterestCentavos: 5000,
+      paidPenaltyCentavos: 10500,
+      penaltyCentavos: 10500,
+    };
+    assert.equal(
+      assessSchedulePenalties([paidOff], '2026-05-02', 3, 10)[0].penaltyCentavos,
+      10500,
+    );
+  });
+
+  it('does not mutate the input schedule', () => {
+    const schedule = [base];
+    const result = assessSchedulePenalties(schedule, '2026-05-02', 3, 10);
+    assert.notEqual(result, schedule);
+    assert.notEqual(result[0], base);
+    assert.equal(base.penaltyCentavos, 0);
   });
 });
 

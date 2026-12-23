@@ -22,6 +22,7 @@ import {
 import { getMemberAttendanceSummary } from '../../_lib/attendance';
 import { manilaToday } from '../../_shared/dates';
 import {
+  assessSchedulePenalties,
   buildInstallmentSchedule,
   checkLoanEligibility,
   computeFlatInterestCentavos,
@@ -173,7 +174,9 @@ async function listLoans(req: VercelRequest, res: VercelResponse): Promise<void>
 
   let loans: Loan[] = rows.map((r) => {
     const sched = schedulesByLoan.get(r.id) ?? [];
-    const bal = computeLoanBalances(sched, today, Number(r.grace_days));
+    const graceDays = Number(r.grace_days);
+    const assessed = assessSchedulePenalties(sched, today, graceDays, Number(r.penalty_rate_pct));
+    const bal = computeLoanBalances(assessed, today, graceDays);
     const activeBalance = r.status === 'active';
     return {
       id: r.id,
@@ -250,7 +253,14 @@ async function listLoans(req: VercelRequest, res: VercelResponse): Promise<void>
   let totalOutstandingCentavos = 0;
   let overdueCount = 0;
   for (const r of allActiveRes.rows) {
-    const bal = computeLoanBalances(allSchedMap.get(r.id) ?? [], today, Number(r.grace_days));
+    const graceDays = Number(r.grace_days);
+    const assessed = assessSchedulePenalties(
+      allSchedMap.get(r.id) ?? [],
+      today,
+      graceDays,
+      Number(r.penalty_rate_pct),
+    );
+    const bal = computeLoanBalances(assessed, today, graceDays);
     totalOutstandingCentavos += bal.totalOutstandingCentavos;
     if (bal.isOverdue) overdueCount += 1;
   }
@@ -326,6 +336,11 @@ async function createLoan(req: VercelRequest, res: VercelResponse): Promise<void
       attendanceSettings,
     );
     if (!attendance.eligible) {
+      if (attendance.newMemberRequirement) {
+        throw badRequest(
+          `New members must attend at least ${attendance.newMemberRequirement.requiredCount} meetings before borrowing: ${member.full_name} attended ${attendance.newMemberRequirement.qualifyingCount}.`,
+        );
+      }
       throw badRequest(
         `Attendance requirement not met: ${member.full_name} attended ${attendance.qualifyingCount} of the last ${attendance.windowSize} meetings (needs at least ${attendance.requiredCount}).`,
       );

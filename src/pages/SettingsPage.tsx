@@ -17,6 +17,11 @@ interface FormState {
   attendanceWindowSize: string;
   countLateAsPresent: boolean;
   countExcusedAsPresent: boolean;
+  membershipFeePesos: string;
+  monthlyDuesPesos: string;
+  monthlyDuesDueDay: string;
+  absencePenaltyPesos: string;
+  newMemberRequiredMeetings: string;
   note: string;
 }
 
@@ -24,13 +29,18 @@ function formFromSettings(s: Settings | null): FormState {
   return {
     effectiveFrom: manilaToday(),
     interestRatePct: s ? String(s.interestRatePct) : '5',
-    penaltyRatePct: s ? String(s.penaltyRatePct) : '3',
+    penaltyRatePct: s ? String(s.penaltyRatePct) : '10',
     graceDays: s ? String(s.graceDays) : '3',
     maxLoanPesos: s ? String(s.maxLoanCentavos / 100) : '10000',
     attendanceRequiredCount: s ? String(s.attendanceRequiredCount) : '4',
     attendanceWindowSize: s ? String(s.attendanceWindowSize) : '5',
     countLateAsPresent: s?.countLateAsPresent ?? false,
     countExcusedAsPresent: s?.countExcusedAsPresent ?? false,
+    membershipFeePesos: s ? String(s.membershipFeeCentavos / 100) : '25',
+    monthlyDuesPesos: s ? String(s.monthlyDuesCentavos / 100) : '25',
+    monthlyDuesDueDay: s ? String(s.monthlyDuesDueDay) : '1',
+    absencePenaltyPesos: s ? String(s.absencePenaltyCentavos / 100) : '50',
+    newMemberRequiredMeetings: s ? String(s.newMemberRequiredMeetings) : '3',
     note: '',
   };
 }
@@ -38,7 +48,15 @@ function formFromSettings(s: Settings | null): FormState {
 function attendanceRuleText(s: Settings): string {
   return `Attend ${s.attendanceRequiredCount} of the last ${s.attendanceWindowSize} meetings · Late ${
     s.countLateAsPresent ? 'counts' : 'does not count'
-  } · Excused ${s.countExcusedAsPresent ? 'counts' : 'does not count'}`;
+  } · Excused ${s.countExcusedAsPresent ? 'counts' : 'does not count'} · New members attend ${
+    s.newMemberRequiredMeetings
+  } meetings`;
+}
+
+function feesRuleText(s: Settings): string {
+  return `Membership fee ${formatCentavos(s.membershipFeeCentavos)} · Monthly dues ${formatCentavos(
+    s.monthlyDuesCentavos,
+  )} due day ${s.monthlyDuesDueDay} · Absence penalty ${formatCentavos(s.absencePenaltyCentavos)}`;
 }
 
 export default function SettingsPage() {
@@ -114,6 +132,16 @@ export default function SettingsPage() {
       );
       return;
     }
+    const dueDay = Number(form.monthlyDuesDueDay);
+    if (!Number.isInteger(dueDay) || dueDay < 1 || dueDay > 28) {
+      setFormError('Monthly dues due day must be a whole number from 1 to 28.');
+      return;
+    }
+    const newMemberMeetings = Number(form.newMemberRequiredMeetings);
+    if (!Number.isInteger(newMemberMeetings) || newMemberMeetings < 0 || newMemberMeetings > 24) {
+      setFormError('New member required meetings must be a whole number from 0 to 24.');
+      return;
+    }
 
     submittingRef.current = true;
     setBusy(true);
@@ -130,6 +158,11 @@ export default function SettingsPage() {
           attendanceWindowSize: form.attendanceWindowSize,
           countLateAsPresent: form.countLateAsPresent,
           countExcusedAsPresent: form.countExcusedAsPresent,
+          membershipFeePesos: form.membershipFeePesos,
+          monthlyDuesPesos: form.monthlyDuesPesos,
+          monthlyDuesDueDay: form.monthlyDuesDueDay,
+          absencePenaltyPesos: form.absencePenaltyPesos,
+          newMemberRequiredMeetings: form.newMemberRequiredMeetings,
           note: form.note,
         },
       });
@@ -154,7 +187,7 @@ export default function SettingsPage() {
               ? 'Loading…'
               : error && !settings
                 ? 'Could not load settings'
-                : `Current version as of ${formatDate(asOfDate)} · changes apply to new loans only`}
+                : `Current version as of ${formatDate(asOfDate)} · changes apply from the effective date forward`}
           </p>
         </div>
       </div>
@@ -202,6 +235,8 @@ export default function SettingsPage() {
             <dd>{formatCentavos(settings.maxLoanCentavos)}</dd>
             <dt>Attendance rule</dt>
             <dd>{attendanceRuleText(settings)}</dd>
+            <dt>Fees & penalties</dt>
+            <dd>{feesRuleText(settings)}</dd>
             <dt>Note</dt>
             <dd>{settings.note || '—'}</dd>
             <dt>Saved</dt>
@@ -356,6 +391,85 @@ export default function SettingsPage() {
             </label>
           </div>
 
+          <div className="field-row">
+            <label className="field">
+              <span>New member required meetings *</span>
+              <input
+                type="number"
+                inputMode="numeric"
+                step="1"
+                min="0"
+                max="24"
+                value={form.newMemberRequiredMeetings}
+                onChange={(e) => update('newMemberRequiredMeetings', e.target.value)}
+                required
+              />
+            </label>
+          </div>
+
+          <div className="settings-subhead">
+            <h3>Fees & penalties</h3>
+            <p className="muted">
+              Auto-charged as collectibles: membership fee on new members, monthly dues when
+              generated, and an absence penalty when a member is marked absent.
+            </p>
+          </div>
+
+          <div className="field-row">
+            <label className="field">
+              <span>Membership fee (₱) *</span>
+              <input
+                type="number"
+                inputMode="decimal"
+                step="0.01"
+                min="0"
+                value={form.membershipFeePesos}
+                onChange={(e) => update('membershipFeePesos', e.target.value)}
+                required
+              />
+            </label>
+            <label className="field">
+              <span>Absence penalty (₱) *</span>
+              <input
+                type="number"
+                inputMode="decimal"
+                step="0.01"
+                min="0"
+                value={form.absencePenaltyPesos}
+                onChange={(e) => update('absencePenaltyPesos', e.target.value)}
+                required
+              />
+            </label>
+          </div>
+
+          <div className="field-row">
+            <label className="field">
+              <span>Monthly dues (₱) *</span>
+              <input
+                type="number"
+                inputMode="decimal"
+                step="0.01"
+                min="0"
+                value={form.monthlyDuesPesos}
+                onChange={(e) => update('monthlyDuesPesos', e.target.value)}
+                required
+              />
+            </label>
+            <label className="field">
+              <span>Monthly dues due day (1–28) *</span>
+              <input
+                type="number"
+                inputMode="numeric"
+                step="1"
+                min="1"
+                max="28"
+                value={form.monthlyDuesDueDay}
+                onChange={(e) => update('monthlyDuesDueDay', e.target.value)}
+                required
+              />
+            </label>
+          </div>
+
           <label className="field">
             <span>Change note</span>
             <textarea
@@ -402,6 +516,8 @@ export default function SettingsPage() {
                   </dd>
                   <dt>Attendance</dt>
                   <dd>{attendanceRuleText(version)}</dd>
+                  <dt>Fees & penalties</dt>
+                  <dd>{feesRuleText(version)}</dd>
                 </dl>
               </li>
             ))}

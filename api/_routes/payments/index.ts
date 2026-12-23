@@ -14,7 +14,7 @@ import {
   requireOneOf,
 } from '../../_lib/validate';
 import { manilaToday } from '../../_shared/dates';
-import { allocatePayment } from '../../_shared/finance';
+import { allocatePayment, assessSchedulePenalties } from '../../_shared/finance';
 import { formatCentavos } from '../../_shared/money';
 import type { Loan, Payment, PaymentMethod, PaymentReceipt } from '../../_shared/domain';
 
@@ -54,6 +54,8 @@ interface LoanLockRow {
   outstanding_interest_centavos: number;
   outstanding_penalty_centavos: number;
   total_paid_centavos: number;
+  penalty_rate_pct: number;
+  grace_days: number;
   status: Loan['status'];
 }
 
@@ -173,9 +175,11 @@ async function createPayment(req: VercelRequest, res: VercelResponse): Promise<v
         `SELECT l.id, l.loan_no, l.member_id, m.member_no, m.full_name AS member_name,
                 l.principal_centavos, l.interest_centavos,
                 l.outstanding_principal_centavos, l.outstanding_interest_centavos,
-                l.outstanding_penalty_centavos, l.total_paid_centavos, l.status
+                l.outstanding_penalty_centavos, l.total_paid_centavos, l.status,
+                s.penalty_rate_pct, s.grace_days
            FROM loans l
            JOIN members m ON m.id = l.member_id
+           JOIN settings s ON s.id = l.settings_id
           WHERE l.id = $1
             FOR UPDATE OF l`,
         [loanId],
@@ -223,8 +227,25 @@ async function createPayment(req: VercelRequest, res: VercelResponse): Promise<v
       paidPenaltyCentavos: Number(s.paid_penalty_centavos),
     }));
 
+    // Accrue any overdue monthly penalties as of today and persist them before
+    // allocation so the payment (and the loan's outstanding summary) include them.
+    const assessedSchedule = assessSchedulePenalties(
+      schedule,
+      manilaToday(),
+      Number(loan.grace_days),
+      Number(loan.penalty_rate_pct),
+    );
+    for (let i = 0; i < schedule.length; i += 1) {
+      if (assessedSchedule[i].penaltyCentavos !== schedule[i].penaltyCentavos) {
+        await tx.query('UPDATE loan_schedule SET penalty_centavos = $1 WHERE id = $2', [
+          assessedSchedule[i].penaltyCentavos,
+          schedule[i].id,
+        ]);
+      }
+    }
+
     const currentRemaining =
-      schedule.reduce(
+      assessedSchedule.reduce(
         (sum, s) =>
           sum +
           Math.max(0, s.principalCentavos - s.paidPrincipalCentavos) +
@@ -239,7 +260,7 @@ async function createPayment(req: VercelRequest, res: VercelResponse): Promise<v
       );
     }
 
-    const allocation = allocatePayment(schedule, amountCentavos);
+    const allocation = allocatePayment(assessedSchedule, amountCentavos);
     const paymentNo = await nextNo(tx, 'payment_no_seq', 'RCP');
 
     // Update each touched installment row.
@@ -262,18 +283,27 @@ async function createPayment(req: VercelRequest, res: VercelResponse): Promise<v
       );
     }
 
-    const newOutPrincipal = Math.max(
-      0,
-      Number(loan.outstanding_principal_centavos) - allocation.principalCentavos,
+    const allocationByNo = new Map(
+      allocation.perInstallment.map((part) => [part.installmentNo, part]),
     );
-    const newOutInterest = Math.max(
-      0,
-      Number(loan.outstanding_interest_centavos) - allocation.interestCentavos,
-    );
-    const newOutPenalty = Math.max(
-      0,
-      Number(loan.outstanding_penalty_centavos) - allocation.penaltyCentavos,
-    );
+    let newOutPrincipal = 0;
+    let newOutInterest = 0;
+    let newOutPenalty = 0;
+    for (const item of assessedSchedule) {
+      const part = allocationByNo.get(item.installmentNo);
+      newOutPrincipal += Math.max(
+        0,
+        item.principalCentavos - item.paidPrincipalCentavos - (part?.principalCentavos ?? 0),
+      );
+      newOutInterest += Math.max(
+        0,
+        item.interestCentavos - item.paidInterestCentavos - (part?.interestCentavos ?? 0),
+      );
+      newOutPenalty += Math.max(
+        0,
+        item.penaltyCentavos - item.paidPenaltyCentavos - (part?.penaltyCentavos ?? 0),
+      );
+    }
     const newTotalPaid = Number(loan.total_paid_centavos) + amountCentavos;
     const newStatus: Loan['status'] = allocation.fullyPaid ? 'fully_paid' : 'active';
 

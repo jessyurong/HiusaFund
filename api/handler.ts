@@ -68,6 +68,7 @@ const STATIC_ROUTES: Record<string, () => Promise<unknown>> = {
   'attendance': () => import('./_routes/attendance/index'),
   'collectibles': () => import('./_routes/collectibles/index'),
   'collectibles/pay': () => import('./_routes/collectibles/pay'),
+  'collectibles/monthly-dues': () => import('./_routes/collectibles/monthly-dues'),
   'patronage': () => import('./_routes/patronage/index'),
   'fund/opening': () => import('./_routes/fund/opening'),
   'reports': () => import('./_routes/reports/index'),

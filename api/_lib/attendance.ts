@@ -77,27 +77,12 @@ export async function getMemberAttendanceSummary(
   asOfDate: string,
   settingsRow: SettingsRow | null,
 ): Promise<AttendanceSummary> {
-  const rules = rulesFromSettingsRow(settingsRow);
-  const meetings = await windowMeetings(db, asOfDate, rules.windowSize);
-  let records: AttendanceRecordRef[] = [];
-  if (meetings.length > 0) {
-    const result = await db.query<{ meeting_id: string; member_id: string; status: AttendanceStatus }>(
-      `SELECT meeting_id, member_id, status
-         FROM attendance_records
-        WHERE member_id = $1 AND meeting_id = ANY($2::uuid[])`,
-      [memberId, meetings.map((m) => m.id)],
-    );
-    records = result.rows.map((row) => ({
-      meetingId: row.meeting_id,
-      memberId: row.member_id,
-      status: row.status,
-    }));
-  }
-  return evaluateAttendanceForMember({
-    meetings,
-    records,
+  const summaries = await getMemberAttendanceSummaries(db, [memberId], asOfDate, settingsRow);
+  return summaries.get(memberId) ?? evaluateAttendanceForMember({
+    meetings: [],
+    records: [],
     memberId,
-    rules,
+    rules: rulesFromSettingsRow(settingsRow),
     asOfDate,
   });
 }
@@ -142,6 +127,72 @@ export async function getMemberAttendanceSummaries(
       }),
     );
   }
+
+  const newMemberRequiredMeetings = settingsRow
+    ? Number(settingsRow.new_member_required_meetings)
+    : 0;
+  if (newMemberRequiredMeetings > 0) {
+    const metaRes = await db.query<{ id: string; joined_on: string; has_loan: boolean }>(
+      `SELECT m.id, m.joined_on,
+              EXISTS (
+                SELECT 1 FROM loans l
+                 WHERE l.member_id = m.id AND l.status NOT IN ('rejected', 'voided')
+              ) AS has_loan
+         FROM members m
+        WHERE m.id = ANY($1::uuid[])`,
+      [memberIds],
+    );
+    const newMembers = metaRes.rows.filter((row) => !row.has_loan);
+    if (newMembers.length > 0) {
+      const lifetimeMeetings = await db.query<{ id: string; meeting_date: string }>(
+        `SELECT id, meeting_date
+           FROM meetings
+          WHERE meeting_date <= $1
+          ORDER BY meeting_date ASC, id ASC`,
+        [asOfDate],
+      );
+      const lifetimeRecords =
+        lifetimeMeetings.rows.length > 0
+          ? await db.query<{ meeting_id: string; member_id: string; status: AttendanceStatus }>(
+              `SELECT meeting_id, member_id, status
+                 FROM attendance_records
+                WHERE meeting_id = ANY($1::uuid[]) AND member_id = ANY($2::uuid[])`,
+              [lifetimeMeetings.rows.map((m) => m.id), newMembers.map((m) => m.id)],
+            )
+          : { rows: [] };
+
+      const statusByMemberMeeting = new Map<string, AttendanceStatus>();
+      for (const row of lifetimeRecords.rows) {
+        statusByMemberMeeting.set(`${row.member_id}:${row.meeting_id}`, row.status);
+      }
+
+      for (const meta of newMembers) {
+        let qualifyingCount = 0;
+        let meetingsConsidered = 0;
+        for (const meeting of lifetimeMeetings.rows) {
+          meetingsConsidered += 1;
+          const status = statusByMemberMeeting.get(`${meta.id}:${meeting.id}`);
+          if (status === 'present') qualifyingCount += 1;
+          else if (status === 'late' && rules.lateCounts) qualifyingCount += 1;
+          else if (status === 'excused' && rules.excusedCounts) qualifyingCount += 1;
+        }
+        const requirement = {
+          requiredCount: newMemberRequiredMeetings,
+          qualifyingCount,
+          meetingsConsidered,
+          eligible: qualifyingCount >= newMemberRequiredMeetings,
+        };
+        const base = summaries.get(meta.id);
+        if (!base) continue;
+        summaries.set(meta.id, {
+          ...base,
+          eligible: requirement.eligible,
+          newMemberRequirement: requirement,
+        });
+      }
+    }
+  }
+
   return summaries;
 }
 

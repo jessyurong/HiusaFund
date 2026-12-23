@@ -11,6 +11,8 @@ import {
   parseAttendanceRecords,
 } from '../../_lib/attendance';
 import { optionalString, requireDate, requireString } from '../../_lib/validate';
+import { chargeAbsencePenalty, voidAbsencePenaltyForMeeting } from '../../_lib/fees';
+import { manilaToday } from '../../_shared/dates';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -121,6 +123,33 @@ async function updateMeeting(req: VercelRequest, res: VercelResponse, id: string
 
       const after = await getMeetingById(tx, id);
       if (!after) throw badRequest('Could not load the saved meeting.');
+
+      if (hasRecords) {
+        const ip = clientIp(req) ?? forwardedIp(req);
+        const afterStatus = new Map(after.records.map((r) => [r.memberId, r.status]));
+        for (const record of after.records) {
+          if (record.status !== 'absent') continue;
+          await chargeAbsencePenalty(tx, {
+            meetingId: id,
+            meetingDate: after.meetingDate,
+            memberId: record.memberId,
+            memberNo: record.memberNo ?? '',
+            memberName: record.memberName ?? '',
+            actor,
+            ip,
+          });
+        }
+        for (const record of before.records) {
+          if (record.status !== 'absent' || afterStatus.get(record.memberId) === 'absent') continue;
+          await voidAbsencePenaltyForMeeting(tx, {
+            meetingId: id,
+            memberId: record.memberId,
+            occurredOn: manilaToday(),
+            actor,
+            ip,
+          });
+        }
+      }
 
       await writeAudit(tx, actor, {
         action: 'meeting.update',
