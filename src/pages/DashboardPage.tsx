@@ -8,11 +8,24 @@ import { manilaToday } from '../../api/_shared/dates';
 import type { ReportsResponse } from '../../api/_shared/reports';
 import Spinner from '../components/Spinner';
 
-function statCard(label: string, value: string, tone: 'green' | 'red' | 'blue' | 'amber' | 'teal' = 'teal') {
+type Tone = 'green' | 'red' | 'blue' | 'amber' | 'teal';
+
+function StatCard({
+  label,
+  value,
+  hint,
+  tone = 'teal',
+}: {
+  label: string;
+  value: string;
+  hint?: string;
+  tone?: Tone;
+}) {
   return (
-    <div className="stat-card">
-      <span>{label}</span>
-      <strong className={`pill pill-${tone}`}>{value}</strong>
+    <div className={`stat-card stat-card-${tone}`}>
+      <span className="stat-label">{label}</span>
+      <strong>{value}</strong>
+      {hint ? <small className="stat-hint">{hint}</small> : null}
     </div>
   );
 }
@@ -57,7 +70,7 @@ export default function DashboardPage() {
           <h1>Dashboard</h1>
           <p className="page-sub">Loading key figures…</p>
         </div>
-        <div className="center" style={{ paddingTop: 40 }}>
+        <div className="card center dashboard-loading" aria-busy="true">
           <Spinner label="Loading dashboard" />
         </div>
       </div>
@@ -102,84 +115,114 @@ export default function DashboardPage() {
 
       {/* Key stat cards */}
       <div className="stat-grid" aria-label="Key figures">
-        {statCard('Cash on hand', formatCentavos(pos.cashOnHandCentavos), 'teal')}
-        {statCard('Collectibles / receivables', formatCentavos(pos.collectiblesAndReceivablesCentavos), 'blue')}
-        {statCard('Total assets', formatCentavos(pos.totalAssetsCentavos), 'green')}
-        {statCard('Ending fund balance', formatCentavos(pos.endingFundBalanceCentavos), pos.balanced ? 'green' : 'red')}
+        <StatCard
+          label="Cash on hand"
+          value={formatCentavos(pos.cashOnHandCentavos)}
+          hint="Available to lend"
+          tone="teal"
+        />
+        <StatCard
+          label="Collectibles / receivables"
+          value={formatCentavos(pos.collectiblesAndReceivablesCentavos)}
+          hint="Dues, fees & penalties"
+          tone="blue"
+        />
+        <StatCard
+          label="Total assets"
+          value={formatCentavos(pos.totalAssetsCentavos)}
+          hint="Cash + receivables"
+          tone="green"
+        />
+        <StatCard
+          label="Ending fund balance"
+          value={formatCentavos(pos.endingFundBalanceCentavos)}
+          hint={pos.balanced ? 'Books balanced' : 'Check books'}
+          tone={pos.balanced ? 'green' : 'red'}
+        />
       </div>
 
-      {/* Period results */}
-      <section className="card" aria-labelledby="period-results-heading">
-        <h2 id="period-results-heading">This period ({monthStart} – {today})</h2>
-        <dl className="kv">
-          <div className="kv-row">
-            <dt>Total income</dt>
-            <dd>{formatCentavos(st.income.totalIncomeCentavos)}</dd>
+      <div className="dashboard-grid">
+        {/* Period results */}
+        <section className="card dashboard-card" aria-labelledby="period-results-heading">
+          <div className="card-head">
+            <h2 id="period-results-heading">This period</h2>
+            <span className="card-meta">{monthStart} – {today}</span>
           </div>
-          <div className="kv-row">
-            <dt>Total expenses</dt>
-            <dd>{formatCentavos(st.expenses.totalCentavos)}</dd>
-          </div>
-          <div className="kv-row">
-            <dt>Surplus before patronage</dt>
-            <dd>{formatCentavos(st.surplusBeforePatronageCentavos)}</dd>
-          </div>
-          <div className="kv-row">
-            <dt>Patronage distributed</dt>
-            <dd>{formatCentavos(st.patronageDistributedCentavos)}</dd>
-          </div>
-          <div className="kv-row" style={{ borderTop: '2px solid var(--line)', paddingTop: 8, marginTop: 4 }}>
-            <dt>{deficitText} after distribution</dt>
-            <dd className={isDeficit ? 'pill pill-red' : 'pill pill-green'}>
-              {formatCentavos(st.netResultAfterDistributionCentavos)}
-            </dd>
-          </div>
-        </dl>
-      </section>
-
-      {/* Capital & position */}
-      <section className="card" aria-labelledby="capital-heading">
-        <h2 id="capital-heading">Capital &amp; position (as of {today})</h2>
-        <dl className="kv">
-          <div className="kv-row">
-            <dt>Beginning capital</dt>
-            <dd>{formatCentavos(pos.beginningCapitalCentavos)}</dd>
-          </div>
-          {pos.capitalAdditionsCentavos !== 0 ? (
+          <dl className="kv dashboard-kv">
             <div className="kv-row">
-              <dt>Capital additions</dt>
-              <dd>{formatCentavos(pos.capitalAdditionsCentavos)}</dd>
+              <dt>Total income</dt>
+              <dd>{formatCentavos(st.income.totalIncomeCentavos)}</dd>
             </div>
-          ) : null}
-          <div className="kv-row">
-            <dt>{isDeficit ? 'Less: Net deficit' : 'Add: Net surplus'}</dt>
-            <dd>{formatCentavos(pos.netResultCentavos)}</dd>
+            <div className="kv-row">
+              <dt>Total expenses</dt>
+              <dd>{formatCentavos(st.expenses.totalCentavos)}</dd>
+            </div>
+            <div className="kv-row">
+              <dt>Surplus before patronage</dt>
+              <dd>{formatCentavos(st.surplusBeforePatronageCentavos)}</dd>
+            </div>
+            <div className="kv-row">
+              <dt>Patronage distributed</dt>
+              <dd>{formatCentavos(st.patronageDistributedCentavos)}</dd>
+            </div>
+            <div className="kv-row kv-row-total">
+              <dt>{deficitText} after distribution</dt>
+              <dd className={isDeficit ? 'pill pill-red' : 'pill pill-green'}>
+                {formatCentavos(st.netResultAfterDistributionCentavos)}
+              </dd>
+            </div>
+          </dl>
+        </section>
+
+        {/* Capital & position */}
+        <section className="card dashboard-card" aria-labelledby="capital-heading">
+          <div className="card-head">
+            <h2 id="capital-heading">Capital &amp; position</h2>
+            <span className="card-meta">as of {today}</span>
           </div>
-          <div className="kv-row" style={{ borderTop: '2px solid var(--line)', paddingTop: 8, marginTop: 4 }}>
-            <dt>Ending fund balance</dt>
-            <dd><strong>{formatCentavos(pos.endingFundBalanceCentavos)}</strong></dd>
-          </div>
-          <div className="kv-row">
-            <dt>Books balanced</dt>
-            <dd>
-              <span className={`pill ${pos.balanced ? 'pill-green' : 'pill-red'}`}>
-                {pos.balanced ? 'YES' : 'NO'}
-              </span>
-            </dd>
-          </div>
-        </dl>
-      </section>
+          <dl className="kv dashboard-kv">
+            <div className="kv-row">
+              <dt>Beginning capital</dt>
+              <dd>{formatCentavos(pos.beginningCapitalCentavos)}</dd>
+            </div>
+            {pos.capitalAdditionsCentavos !== 0 ? (
+              <div className="kv-row">
+                <dt>Capital additions</dt>
+                <dd>{formatCentavos(pos.capitalAdditionsCentavos)}</dd>
+              </div>
+            ) : null}
+            <div className="kv-row">
+              <dt>{isDeficit ? 'Less: Net deficit' : 'Add: Net surplus'}</dt>
+              <dd>{formatCentavos(pos.netResultCentavos)}</dd>
+            </div>
+            <div className="kv-row kv-row-total">
+              <dt>Ending fund balance</dt>
+              <dd><strong>{formatCentavos(pos.endingFundBalanceCentavos)}</strong></dd>
+            </div>
+            <div className="kv-row">
+              <dt>Books balanced</dt>
+              <dd>
+                <span className={`pill ${pos.balanced ? 'pill-green' : 'pill-red'}`}>
+                  {pos.balanced ? 'YES' : 'NO'}
+                </span>
+              </dd>
+            </div>
+          </dl>
+        </section>
+      </div>
 
       {/* Quick actions */}
-      <section className="card" aria-labelledby="quick-actions-heading">
-        <h2 id="quick-actions-heading">Quick actions</h2>
-        <div className="btn-row" style={{ flexWrap: 'wrap', gap: 8 }}>
+      <section className="card dashboard-card" aria-labelledby="quick-actions-heading">
+        <div className="card-head">
+          <h2 id="quick-actions-heading">Quick actions</h2>
+        </div>
+        <div className="quick-actions">
           {canWrite ? (
             <>
               <Link to="/finances" className="btn btn-primary">Record income</Link>
-              <Link to="/finances?tab=expenses" className="btn btn-primary">Add expense</Link>
-              <Link to="/finances?tab=patronage" className="btn btn-primary">Distribute patronage</Link>
-              <Link to="/finances?tab=collectibles" className="btn btn-primary">Charge collectible</Link>
+              <Link to="/finances?tab=expenses" className="btn">Add expense</Link>
+              <Link to="/finances?tab=patronage" className="btn">Distribute patronage</Link>
+              <Link to="/finances?tab=collectibles" className="btn">Charge collectible</Link>
             </>
           ) : null}
           <Link to="/reports" className="btn btn-ghost">Full financial statements</Link>
@@ -189,37 +232,45 @@ export default function DashboardPage() {
         </div>
       </section>
 
-      {/* Top income sources (from period) */}
-      {st.income.lines.some(l => l.amountCentavos > 0) && (
-        <section className="card" aria-labelledby="income-breakdown-heading">
-          <h2 id="income-breakdown-heading">Income breakdown (this period)</h2>
-          <dl className="kv">
-            {st.income.lines
-              .filter(l => l.amountCentavos > 0)
-              .map(line => (
-                <div key={line.account} className="kv-row">
-                  <dt>{line.label}</dt>
-                  <dd>{formatCentavos(line.amountCentavos)}</dd>
+      <div className="dashboard-grid">
+        {/* Top income sources (from period) */}
+        {st.income.lines.some(l => l.amountCentavos > 0) && (
+          <section className="card dashboard-card" aria-labelledby="income-breakdown-heading">
+            <div className="card-head">
+              <h2 id="income-breakdown-heading">Income breakdown</h2>
+              <span className="card-meta">this period</span>
+            </div>
+            <dl className="kv dashboard-kv">
+              {st.income.lines
+                .filter(l => l.amountCentavos > 0)
+                .map(line => (
+                  <div key={line.account} className="kv-row">
+                    <dt>{line.label}</dt>
+                    <dd>{formatCentavos(line.amountCentavos)}</dd>
+                  </div>
+                ))}
+            </dl>
+          </section>
+        )}
+
+        {/* Top expense categories (from period) */}
+        {st.expenses.byCategory.length > 0 && (
+          <section className="card dashboard-card" aria-labelledby="expense-breakdown-heading">
+            <div className="card-head">
+              <h2 id="expense-breakdown-heading">Expense categories</h2>
+              <span className="card-meta">this period</span>
+            </div>
+            <dl className="kv dashboard-kv">
+              {st.expenses.byCategory.map(cat => (
+                <div key={cat.category} className="kv-row">
+                  <dt>{cat.category}</dt>
+                  <dd>{formatCentavos(cat.amountCentavos)}</dd>
                 </div>
               ))}
-          </dl>
-        </section>
-      )}
-
-      {/* Top expense categories (from period) */}
-      {st.expenses.byCategory.length > 0 && (
-        <section className="card" aria-labelledby="expense-breakdown-heading">
-          <h2 id="expense-breakdown-heading">Expense categories (this period)</h2>
-          <dl className="kv">
-            {st.expenses.byCategory.map(cat => (
-              <div key={cat.category} className="kv-row">
-                <dt>{cat.category}</dt>
-                <dd>{formatCentavos(cat.amountCentavos)}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
-      )}
+            </dl>
+          </section>
+        )}
+      </div>
     </div>
   );
 }
