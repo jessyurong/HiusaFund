@@ -14,7 +14,12 @@ import {
   requireOneOf,
 } from '../../_lib/validate';
 import { manilaToday } from '../../_shared/dates';
-import type { PatronageDistribution, PaymentMethod } from '../../_shared/domain';
+import type {
+  PatronageBatch,
+  PatronageBasis,
+  PatronageDistribution,
+  PaymentMethod,
+} from '../../_shared/domain';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const VALID_METHODS = ['cash', 'gcash', 'bank'] as const;
@@ -36,6 +41,11 @@ interface PatronageRow {
   patronage_rate_pct: number | null;
   interest_base_centavos: number | null;
   on_time: boolean | null;
+  batch_id: string | null;
+  batch_no: string | null;
+  batch_period_start: string | null;
+  batch_period_end: string | null;
+  basis_centavos: number | null;
   journal_entry_id: string;
   distributed_by: string;
   distributed_by_name: string;
@@ -44,8 +54,48 @@ interface PatronageRow {
   created_at: Date | string;
 }
 
+interface PatronageBatchRow {
+  id: string;
+  batch_no: string;
+  period_start: string;
+  period_end: string;
+  pool_centavos: number;
+  basis: PatronageBasis;
+  total_basis_centavos: number;
+  distributed_on: string;
+  method: PaymentMethod;
+  reference: string | null;
+  note: string | null;
+  journal_entry_id: string;
+  created_by: string;
+  created_by_name: string;
+  distribution_count: number;
+  created_at: Date | string;
+}
+
 function toIso(v: Date | string): string {
   return v instanceof Date ? v.toISOString() : String(v);
+}
+
+function mapBatch(row: PatronageBatchRow): PatronageBatch {
+  return {
+    id: row.id,
+    batchNo: row.batch_no,
+    periodStart: row.period_start,
+    periodEnd: row.period_end,
+    poolCentavos: Number(row.pool_centavos),
+    basis: row.basis,
+    totalBasisCentavos: Number(row.total_basis_centavos),
+    distributedOn: row.distributed_on,
+    method: row.method,
+    reference: row.reference,
+    note: row.note,
+    journalEntryId: row.journal_entry_id,
+    distributionCount: Number(row.distribution_count),
+    createdBy: row.created_by,
+    createdByName: row.created_by_name,
+    createdAt: toIso(row.created_at),
+  };
 }
 
 function mapDistribution(row: PatronageRow): PatronageDistribution {
@@ -72,6 +122,14 @@ function mapDistribution(row: PatronageRow): PatronageDistribution {
         ? null
         : Number(row.interest_base_centavos),
     onTime: row.on_time,
+    batchId: row.batch_id,
+    batchNo: row.batch_no,
+    batchPeriodStart: row.batch_period_start,
+    batchPeriodEnd: row.batch_period_end,
+    basisCentavos:
+      row.basis_centavos === null || row.basis_centavos === undefined
+        ? null
+        : Number(row.basis_centavos),
     journalEntryId: row.journal_entry_id,
     distributedBy: row.distributed_by,
     distributedByName: row.distributed_by_name,
@@ -94,22 +152,44 @@ export default handler(async (req: VercelRequest, res: VercelResponse) => {
 async function listPatronage(req: VercelRequest, res: VercelResponse): Promise<void> {
   await requireUser(req);
   const limit = parseLimit(req.query.limit, 100, 200);
-  const { rows } = await pool.query<PatronageRow>(
-    `SELECT p.id, p.distribution_no, p.member_id, m.member_no, m.full_name AS member_name,
-            p.loan_id, l.loan_no, p.source,
-            p.amount_centavos, p.distributed_on, p.method, p.reference, p.note,
-            p.patronage_rate_pct, p.interest_base_centavos, p.on_time,
-            p.journal_entry_id, p.distributed_by, u.display_name AS distributed_by_name,
-            p.voided_at, p.void_reason, p.created_at
-       FROM patronage_distributions p
-       JOIN members m ON m.id = p.member_id
-       LEFT JOIN loans l ON l.id = p.loan_id
-       JOIN users u ON u.id = p.distributed_by
-      ORDER BY p.distributed_on DESC, p.created_at DESC
-      LIMIT $1`,
-    [limit],
-  );
-  json(res, 200, { distributions: rows.map(mapDistribution) });
+  const [distRes, batchRes] = await Promise.all([
+    pool.query<PatronageRow>(
+      `SELECT p.id, p.distribution_no, p.member_id, m.member_no, m.full_name AS member_name,
+              p.loan_id, l.loan_no, p.source,
+              p.amount_centavos, p.distributed_on, p.method, p.reference, p.note,
+              p.patronage_rate_pct, p.interest_base_centavos, p.on_time,
+              p.batch_id, b.batch_no,
+              b.period_start AS batch_period_start, b.period_end AS batch_period_end,
+              p.basis_centavos,
+              p.journal_entry_id, p.distributed_by, u.display_name AS distributed_by_name,
+              p.voided_at, p.void_reason, p.created_at
+         FROM patronage_distributions p
+         JOIN members m ON m.id = p.member_id
+         LEFT JOIN loans l ON l.id = p.loan_id
+         LEFT JOIN patronage_batches b ON b.id = p.batch_id
+         JOIN users u ON u.id = p.distributed_by
+        ORDER BY p.distributed_on DESC, p.created_at DESC, p.distribution_no DESC
+        LIMIT $1`,
+      [limit],
+    ),
+    pool.query<PatronageBatchRow>(
+      `SELECT b.id, b.batch_no, b.period_start, b.period_end, b.pool_centavos, b.basis,
+              b.total_basis_centavos, b.distributed_on, b.method, b.reference, b.note,
+              b.journal_entry_id, b.created_by, u.display_name AS created_by_name,
+              COUNT(p.id)::int AS distribution_count, b.created_at
+         FROM patronage_batches b
+         JOIN users u ON u.id = b.created_by
+         LEFT JOIN patronage_distributions p ON p.batch_id = b.id
+        GROUP BY b.id, u.display_name
+        ORDER BY b.distributed_on DESC, b.created_at DESC
+        LIMIT $1`,
+      [limit],
+    ),
+  ]);
+  json(res, 200, {
+    distributions: distRes.rows.map(mapDistribution),
+    batches: batchRes.rows.map(mapBatch),
+  });
 }
 
 // POST /api/patronage — treasurer only. Dr PATRONAGE_DISTRIBUTED / Cr CASH_ON_HAND.
@@ -175,7 +255,10 @@ async function createPatronage(req: VercelRequest, res: VercelResponse): Promise
                    $13::text AS distributed_by_name,
                    NULL::uuid AS loan_id, NULL::text AS loan_no, 'manual'::text AS source,
                    NULL::numeric AS patronage_rate_pct,
-                   NULL::bigint AS interest_base_centavos, NULL::boolean AS on_time`,
+                   NULL::bigint AS interest_base_centavos, NULL::boolean AS on_time,
+                   NULL::uuid AS batch_id, NULL::text AS batch_no,
+                   NULL::date AS batch_period_start, NULL::date AS batch_period_end,
+                   NULL::bigint AS basis_centavos`,
         [
           distributionNo,
           memberId,

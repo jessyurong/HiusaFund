@@ -33,6 +33,13 @@ interface HistoryRow {
   patron_method: string | null;
   patron_reference: string | null;
   patron_note: string | null;
+  patron_batch_no: string | null;
+  patron_batch_count: number | null;
+  patron_batch_method: string | null;
+  patron_batch_reference: string | null;
+  patron_batch_note: string | null;
+  patron_period_start: string | null;
+  patron_period_end: string | null;
   payment_no: string | null;
   payment_method: string | null;
   payment_reference: string | null;
@@ -100,11 +107,20 @@ function mapEntry(row: HistoryRow): FinanceHistoryEntry {
       break;
     }
     case 'patronage_distribution': {
-      label = `Patronage ${row.distribution_no ?? ''}`;
-      source = row.patron_member_name ?? 'Member';
-      method = asMethod(row.patron_method);
-      reference = row.patron_reference;
-      note = row.patron_note;
+      if (row.patron_batch_no) {
+        label = `Patronage batch ${row.patron_batch_no}`;
+        const count = Number(row.patron_batch_count ?? 0);
+        source = `${count} member${count === 1 ? '' : 's'} · ${row.patron_period_start ?? ''} to ${row.patron_period_end ?? ''}`;
+        method = asMethod(row.patron_batch_method);
+        reference = row.patron_batch_reference;
+        note = row.patron_batch_note;
+      } else {
+        label = `Patronage ${row.distribution_no ?? ''}`;
+        source = row.patron_member_name ?? 'Member';
+        method = asMethod(row.patron_method);
+        reference = row.patron_reference;
+        note = row.patron_note;
+      }
       break;
     }
     case 'payment': {
@@ -188,6 +204,10 @@ export default handler(async (req: VercelRequest, res: VercelResponse) => {
        e.method AS expense_method, e.reference AS expense_reference, e.note AS expense_note,
        p.distribution_no, p.method AS patron_method, p.reference AS patron_reference,
        p.note AS patron_note, pm.full_name AS patron_member_name,
+       pb.batch_no AS patron_batch_no, pb.method AS patron_batch_method,
+       pb.reference AS patron_batch_reference, pb.note AS patron_batch_note,
+       pb.period_start AS patron_period_start, pb.period_end AS patron_period_end,
+       pbs.member_count AS patron_batch_count,
        pay.payment_no, pay.method AS payment_method, pay.reference AS payment_reference,
        pl.loan_no AS payment_loan_no,
        l.loan_no, l.purpose AS loan_purpose, lm.member_no AS loan_member_no,
@@ -200,7 +220,21 @@ export default handler(async (req: VercelRequest, res: VercelResponse) => {
       JOIN users u ON u.id = je.created_by
       LEFT JOIN fund_contributions fc ON fc.journal_entry_id = je.id
       LEFT JOIN expenses e ON e.journal_entry_id = je.id
-      LEFT JOIN patronage_distributions p ON p.journal_entry_id = je.id
+      LEFT JOIN LATERAL (
+        SELECT p.distribution_no, p.method, p.reference, p.note, p.member_id
+          FROM patronage_distributions p
+         WHERE p.journal_entry_id = je.id AND p.batch_id IS NULL
+         ORDER BY p.created_at ASC
+         LIMIT 1
+      ) p ON true
+      LEFT JOIN LATERAL (
+        SELECT p.batch_id, COUNT(*)::int AS member_count
+          FROM patronage_distributions p
+         WHERE p.journal_entry_id = je.id AND p.batch_id IS NOT NULL
+         GROUP BY p.batch_id
+         LIMIT 1
+      ) pbs ON true
+      LEFT JOIN patronage_batches pb ON pb.id = pbs.batch_id
       LEFT JOIN members pm ON pm.id = p.member_id
       LEFT JOIN payments pay ON pay.journal_entry_id = je.id
       LEFT JOIN loans pl ON pl.id = pay.loan_id

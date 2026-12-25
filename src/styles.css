@@ -664,6 +664,12 @@ textarea {
   color: var(--red);
 }
 
+.banner-warn {
+  background: var(--amber-soft);
+  color: var(--amber);
+  border: 1px solid #e8d5a8;
+}
+
 /* ---------- buttons ---------- */
 
 .btn {
@@ -1971,6 +1977,41 @@ textarea {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+.patronage-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px 14px;
+}
+
+.patronage-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+}
+
+.patronage-group {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.patronage-group-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.patronage-group .member-card {
+  background: var(--card);
 }
 
 .table-wrap {

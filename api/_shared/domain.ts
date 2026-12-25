@@ -391,7 +391,8 @@ export interface Expense {
   createdAt: string;
 }
 
-export type PatronageSource = 'manual' | 'loan_completion';
+export type PatronageSource = 'manual' | 'loan_completion' | 'batch';
+export type PatronageBasis = 'interest_paid';
 
 export interface PatronageDistribution {
   id: string;
@@ -410,12 +411,55 @@ export interface PatronageDistribution {
   patronageRatePct: number | null;
   interestBaseCentavos: number | null;
   onTime: boolean | null;
+  batchId: string | null;
+  batchNo: string | null;
+  batchPeriodStart: string | null;
+  batchPeriodEnd: string | null;
+  basisCentavos: number | null;
   journalEntryId: string;
   distributedBy: string;
   distributedByName?: string;
   voidedAt: string | null;
   voidReason: string | null;
   createdAt: string;
+}
+
+export interface PatronageBatch {
+  id: string;
+  batchNo: string;
+  periodStart: string;
+  periodEnd: string;
+  poolCentavos: number;
+  basis: PatronageBasis;
+  totalBasisCentavos: number;
+  distributedOn: string;
+  method: PaymentMethod;
+  reference: string | null;
+  note: string | null;
+  journalEntryId: string;
+  distributionCount: number;
+  createdBy: string;
+  createdByName?: string;
+  createdAt: string;
+}
+
+export interface PatronageBatchPreviewRow {
+  memberId: string;
+  memberNo: string;
+  memberName: string;
+  basisCentavos: number;
+  amountCentavos: number;
+}
+
+export interface PatronageBatchPreview {
+  periodStart: string;
+  periodEnd: string;
+  poolCentavos: number;
+  totalBasisCentavos: number;
+  rows: PatronageBatchPreviewRow[];
+  availableCashCentavos: number;
+  surplusBeforePatronageCentavos: number;
+  overlappingBatchNo: string | null;
 }
 
 export type CollectibleSource = 'manual' | 'membership_fee' | 'monthly_dues' | 'absence_penalty';

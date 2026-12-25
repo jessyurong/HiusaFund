@@ -24,6 +24,8 @@ import {
   Expense,
   Member,
   OpeningBalance,
+  PatronageBatch,
+  PatronageBatchPreview,
   PatronageDistribution,
   PaymentMethod,
 } from '../../api/_shared/domain';
@@ -72,6 +74,39 @@ function methodLabel(method: PaymentMethod): string {
   if (method === 'gcash') return 'GCash';
   if (method === 'bank') return 'Bank transfer';
   return 'Cash';
+}
+
+interface PatronageGroup {
+  key: string;
+  batch: { batchNo: string; periodStart: string | null; periodEnd: string | null } | null;
+  items: PatronageDistribution[];
+}
+
+function groupPatronage(distributions: PatronageDistribution[]): PatronageGroup[] {
+  const groups: PatronageGroup[] = [];
+  const batchGroups = new Map<string, PatronageGroup>();
+  for (const distribution of distributions) {
+    if (distribution.source === 'batch' && distribution.batchId) {
+      let group = batchGroups.get(distribution.batchId);
+      if (!group) {
+        group = {
+          key: `batch-${distribution.batchId}`,
+          batch: {
+            batchNo: distribution.batchNo ?? 'Batch',
+            periodStart: distribution.batchPeriodStart,
+            periodEnd: distribution.batchPeriodEnd,
+          },
+          items: [],
+        };
+        batchGroups.set(distribution.batchId, group);
+        groups.push(group);
+      }
+      group.items.push(distribution);
+    } else {
+      groups.push({ key: distribution.id, batch: null, items: [distribution] });
+    }
+  }
+  return groups;
 }
 
 function errorMessage(err: unknown, fallback: string): string {
@@ -250,126 +285,305 @@ function ExpenseModal({
   );
 }
 
-function PatronageModal({
-  members,
+function PatronageBatchModal({
   onClose,
   onSaved,
 }: {
-  members: Member[];
   onClose: () => void;
   onSaved: (message: string) => void;
 }) {
+  const today = manilaToday();
   const [idempotencyKey] = useState(() => crypto.randomUUID());
-  const [memberId, setMemberId] = useState(members[0]?.id ?? '');
-  const [amountPesos, setAmountPesos] = useState('');
-  const [distributedOn, setDistributedOn] = useState(manilaToday());
+  const [periodStart, setPeriodStart] = useState(() => `${manilaToday().slice(0, 7)}-01`);
+  const [periodEnd, setPeriodEnd] = useState(today);
+  const [poolPesos, setPoolPesos] = useState('');
+  const [distributedOn, setDistributedOn] = useState(today);
   const [method, setMethod] = useState<PaymentMethod>('cash');
   const [reference, setReference] = useState('');
   const [note, setNote] = useState('');
+  const [preview, setPreview] = useState<PatronageBatchPreview | null>(null);
+  const [previewKey, setPreviewKey] = useState<string | null>(null);
+  const [previewing, setPreviewing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const once = useSubmitOnce();
 
+  const inputKey = `${periodStart}|${periodEnd}|${poolPesos.trim()}`;
+  const previewFresh = preview !== null && previewKey === inputKey;
+  const dateError =
+    periodStart > periodEnd
+      ? 'Period start cannot be after the period end.'
+      : distributedOn < periodEnd
+        ? 'Distribution date cannot be before the period end.'
+        : null;
+  const blockingError =
+    previewFresh && preview
+      ? preview.overlappingBatchNo
+        ? `A patronage batch already covers an overlapping period (${preview.overlappingBatchNo}).`
+        : preview.poolCentavos > preview.availableCashCentavos
+          ? `Pool of ${formatCentavos(preview.poolCentavos)} exceeds available cash on hand (${formatCentavos(preview.availableCashCentavos)}).`
+          : null
+      : null;
+  const surplusWarning =
+    previewFresh &&
+    preview &&
+    !blockingError &&
+    preview.poolCentavos > preview.surplusBeforePatronageCentavos
+      ? `Pool exceeds this period's surplus before patronage (${formatCentavos(preview.surplusBeforePatronageCentavos)}). You can still post it; the difference draws on prior fund balance.`
+      : null;
+  const canConfirm =
+    previewFresh &&
+    preview !== null &&
+    preview.rows.length > 0 &&
+    !blockingError &&
+    !dateError &&
+    !previewing &&
+    !busy;
+
+  const resetPreview = () => {
+    setPreview(null);
+    setPreviewKey(null);
+    setError(null);
+  };
+
+  const computePreview = () => {
+    if (previewing) return;
+    setPreviewing(true);
+    setError(null);
+    void (async () => {
+      try {
+        const data = await api<{ preview: PatronageBatchPreview }>(
+          '/api/patronage/batches/preview',
+          {
+            method: 'POST',
+            body: { periodStart, periodEnd, poolPesos },
+          },
+        );
+        setPreview(data.preview);
+        setPreviewKey(inputKey);
+      } catch (err) {
+        setPreview(null);
+        setPreviewKey(null);
+        setError(errorMessage(err, 'Could not compute the patronage worksheet.'));
+      } finally {
+        setPreviewing(false);
+      }
+    })();
+  };
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    if (!canConfirm) return;
     void once(async () => {
       setBusy(true);
       setError(null);
       try {
-        const data = await api<{ distribution: PatronageDistribution }>('/api/patronage', {
+        const data = await api<{ batch: PatronageBatch }>('/api/patronage/batches', {
           method: 'POST',
-          body: { memberId, amountPesos, distributedOn, method, reference, note, idempotencyKey },
+          body: {
+            periodStart,
+            periodEnd,
+            poolPesos,
+            distributedOn,
+            method,
+            reference,
+            note,
+            idempotencyKey,
+          },
         });
         onSaved(
-          `Recorded patronage ${data.distribution.distributionNo} — ${formatCentavos(data.distribution.amountCentavos)}.`,
+          `Recorded patronage batch ${data.batch.batchNo} — ${formatCentavos(data.batch.poolCentavos)} across ${data.batch.distributionCount} member${data.batch.distributionCount === 1 ? '' : 's'}.`,
         );
       } catch (err) {
-        setError(errorMessage(err, 'Could not record the patronage distribution.'));
+        setError(errorMessage(err, 'Could not record the patronage batch.'));
       } finally {
         setBusy(false);
       }
     });
   };
 
+  const totalAllocated = preview
+    ? preview.rows.reduce((sum, row) => sum + row.amountCentavos, 0)
+    : 0;
+
   return (
     <Modal title="Distribute patronage" onClose={onClose}>
-      {error ? (
+      {error ?? dateError ? (
         <div className="banner banner-error" role="alert">
-          {error}
+          {error ?? dateError}
         </div>
       ) : null}
-      {members.length === 0 ? (
-        <p className="muted">Add a member first before distributing patronage.</p>
-      ) : (
-        <form onSubmit={submit} className="stack">
+      <form onSubmit={submit} className="stack">
+        <p className="muted">
+          Declare a pool and an interest period. Members share the pool in proportion to the
+          loan interest they paid during the period. Compute the worksheet before posting.
+        </p>
+        <div className="field-row">
           <label className="field">
-            <span>Member *</span>
-            <select value={memberId} onChange={(e) => setMemberId(e.target.value)} required>
-              {members.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.memberNo} — {m.fullName}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className="field-row">
-            <label className="field">
-              <span>Amount (₱) *</span>
-              <input
-                type="number"
-                inputMode="decimal"
-                step="0.01"
-                min="0.01"
-                value={amountPesos}
-                onChange={(e) => setAmountPesos(e.target.value)}
-                placeholder="0.00"
-                required
-                autoFocus
-              />
-            </label>
-            <label className="field">
-              <span>Date distributed *</span>
-              <input
-                type="date"
-                value={distributedOn}
-                onChange={(e) => setDistributedOn(e.target.value)}
-                required
-              />
-            </label>
-          </div>
-          <div className="field-row">
-            <label className="field">
-              <span>Method</span>
-              <select value={method} onChange={(e) => setMethod(e.target.value as PaymentMethod)}>
-                <option value="cash">Cash</option>
-                <option value="gcash">GCash</option>
-                <option value="bank">Bank transfer</option>
-              </select>
-            </label>
-            <label className="field">
-              <span>Reference</span>
-              <input
-                value={reference}
-                onChange={(e) => setReference(e.target.value)}
-                placeholder="Optional"
-                maxLength={120}
-              />
-            </label>
-          </div>
-          <label className="field">
-            <span>Note</span>
+            <span>Period start *</span>
             <input
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="Optional"
-              maxLength={300}
+              type="date"
+              value={periodStart}
+              max={periodEnd}
+              onChange={(e) => {
+                setPeriodStart(e.target.value);
+                resetPreview();
+              }}
+              required
             />
           </label>
-          <button type="submit" className="btn btn-primary btn-block" aria-disabled={busy}>
-            {busy ? 'Recording…' : 'Record patronage'}
-          </button>
-        </form>
-      )}
+          <label className="field">
+            <span>Period end *</span>
+            <input
+              type="date"
+              value={periodEnd}
+              min={periodStart}
+              max={today}
+              onChange={(e) => {
+                setPeriodEnd(e.target.value);
+                resetPreview();
+              }}
+              required
+            />
+          </label>
+        </div>
+        <div className="field-row">
+          <label className="field">
+            <span>Pool (₱) *</span>
+            <input
+              type="number"
+              inputMode="decimal"
+              step="0.01"
+              min="0.01"
+              value={poolPesos}
+              onChange={(e) => {
+                setPoolPesos(e.target.value);
+                resetPreview();
+              }}
+              placeholder="0.00"
+              required
+            />
+          </label>
+          <label className="field">
+            <span>Date distributed *</span>
+            <input
+              type="date"
+              value={distributedOn}
+              min={periodEnd}
+              onChange={(e) => setDistributedOn(e.target.value)}
+              required
+            />
+          </label>
+        </div>
+        <div className="field-row">
+          <label className="field">
+            <span>Method</span>
+            <select value={method} onChange={(e) => setMethod(e.target.value as PaymentMethod)}>
+              <option value="cash">Cash</option>
+              <option value="gcash">GCash</option>
+              <option value="bank">Bank transfer</option>
+            </select>
+          </label>
+          <label className="field">
+            <span>Reference</span>
+            <input
+              value={reference}
+              onChange={(e) => setReference(e.target.value)}
+              placeholder="Optional"
+              maxLength={120}
+            />
+          </label>
+        </div>
+        <label className="field">
+          <span>Note</span>
+          <input
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="Optional"
+            maxLength={300}
+          />
+        </label>
+        <button
+          type="button"
+          className="btn btn-ghost btn-block"
+          onClick={computePreview}
+          disabled={previewing}
+        >
+          {previewing ? 'Computing…' : previewFresh ? 'Recompute preview' : 'Compute preview'}
+        </button>
+
+        {previewFresh && preview ? (
+          <div className="preview-box">
+            <div className="patronage-stats">
+              <div className="patronage-stat">
+                <span className="muted">Available cash</span>
+                <strong>{formatCentavos(preview.availableCashCentavos)}</strong>
+              </div>
+              <div className="patronage-stat">
+                <span className="muted">Period surplus before patronage</span>
+                <strong>{formatCentavos(preview.surplusBeforePatronageCentavos)}</strong>
+              </div>
+              <div className="patronage-stat">
+                <span className="muted">Interest paid in period</span>
+                <strong>{formatCentavos(preview.totalBasisCentavos)}</strong>
+              </div>
+            </div>
+            {blockingError ? (
+              <div className="banner banner-error" role="alert">
+                {blockingError}
+              </div>
+            ) : null}
+            {surplusWarning ? (
+              <div className="banner banner-warn" role="status">
+                {surplusWarning}
+              </div>
+            ) : null}
+            <div className="table-wrap">
+              <table className="schedule-table">
+                <thead>
+                  <tr>
+                    <th>Member</th>
+                    <th className="report-num">Interest paid</th>
+                    <th className="report-num">Share</th>
+                    <th className="report-num">Patronage</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {preview.rows.map((row) => (
+                    <tr key={row.memberId}>
+                      <td>
+                        {row.memberNo} · {row.memberName}
+                      </td>
+                      <td className="report-num">{formatCentavos(row.basisCentavos)}</td>
+                      <td className="report-num">
+                        {((row.basisCentavos / preview.totalBasisCentavos) * 100).toFixed(1)}%
+                      </td>
+                      <td className="report-num">{formatCentavos(row.amountCentavos)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td>Total</td>
+                    <td className="report-num">{formatCentavos(preview.totalBasisCentavos)}</td>
+                    <td className="report-num">100%</td>
+                    <td className="report-num">{formatCentavos(totalAllocated)}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </div>
+        ) : null}
+
+        <button
+          type="submit"
+          className="btn btn-primary btn-block"
+          disabled={!canConfirm}
+          aria-disabled={!canConfirm || busy}
+        >
+          {busy ? 'Posting…' : 'Post patronage batch'}
+        </button>
+      </form>
     </Modal>
   );
 }
@@ -830,6 +1044,8 @@ export default function FinancesPage() {
     })();
   };
 
+  const patronageGroups = groupPatronage(distributions);
+
   return (
     <div className="page">
       <div className="page-head">
@@ -1015,9 +1231,9 @@ export default function FinancesPage() {
                 <div>
                   <h2>Patronage to members</h2>
                   <p className="report-note">
-                    Cash patronage refunds: automatic 50% of loan interest when fully paid before
-                    the due date, 25% when paid on or after the due date. Shown separately from
-                    operating expenses.
+                    Batch worksheets split a declared pool by interest paid during the period.
+                    Automatic loan-completion refunds (50% before the due date, 25% on/after)
+                    stay separate. Shown separately from operating expenses.
                   </p>
                 </div>
                 {canWrite ? (
@@ -1034,37 +1250,85 @@ export default function FinancesPage() {
                 <p className="report-empty muted">No patronage recorded yet.</p>
               ) : (
                 <div className="member-list">
-                  {distributions.map((d) => (
-                    <div key={d.id} className="member-card member-card-static">
-                      <div className="member-main">
-                        <div className="m-no">
-                          {d.distributionNo}
-                          {d.source === 'loan_completion' ? ' · Auto cash refund' : ' · Manual'}
-                          {d.loanNo ? ` · Loan ${d.loanNo}` : ''}
+                  {patronageGroups.map((group) =>
+                    group.batch ? (
+                      <div key={group.key} className="patronage-group">
+                        <div className="patronage-group-head">
+                          <div>
+                            <strong>Batch {group.batch.batchNo}</strong>
+                            <div className="m-meta">
+                              {group.batch.periodStart && group.batch.periodEnd
+                                ? `${formatDate(group.batch.periodStart)} – ${formatDate(group.batch.periodEnd)} · `
+                                : ''}
+                              {group.items.length} member
+                              {group.items.length === 1 ? '' : 's'}
+                            </div>
+                          </div>
+                          <strong>
+                            {formatCentavos(
+                              group.items.reduce((sum, d) => sum + d.amountCentavos, 0),
+                            )}
+                          </strong>
                         </div>
-                        <strong>
-                          {d.memberNo ? `${d.memberNo} · ` : ''}
-                          {d.memberName}
-                        </strong>
-                        <div className="m-meta">
-                          {formatDate(d.distributedOn)} · {methodLabel(d.method)}
-                          {d.patronageRatePct !== null
-                            ? ` · ${d.patronageRatePct}% of ${formatCentavos(d.interestBaseCentavos ?? 0)} interest`
-                            : ''}
-                          {d.onTime !== null
-                            ? d.onTime
-                              ? ' · paid before due date'
-                              : ' · paid on/after due date'
-                            : ''}
-                          {d.reference ? ` · ${d.reference}` : ''}
+                        <div className="member-list">
+                          {group.items.map((d) => (
+                            <div key={d.id} className="member-card member-card-static">
+                              <div className="member-main">
+                                <div className="m-no">{d.distributionNo} · Batch share</div>
+                                <strong>
+                                  {d.memberNo ? `${d.memberNo} · ` : ''}
+                                  {d.memberName}
+                                </strong>
+                                <div className="m-meta">
+                                  {formatDate(d.distributedOn)} · {methodLabel(d.method)}
+                                  {d.basisCentavos !== null
+                                    ? ` · Interest paid ${formatCentavos(d.basisCentavos)}`
+                                    : ''}
+                                  {d.reference ? ` · ${d.reference}` : ''}
+                                </div>
+                                {d.note ? <div className="m-meta">{d.note}</div> : null}
+                              </div>
+                              <div className="member-side">
+                                <strong>{formatCentavos(d.amountCentavos)}</strong>
+                              </div>
+                            </div>
+                          ))}
                         </div>
-                        {d.note ? <div className="m-meta">{d.note}</div> : null}
                       </div>
-                      <div className="member-side">
-                        <strong>{formatCentavos(d.amountCentavos)}</strong>
-                      </div>
-                    </div>
-                  ))}
+                    ) : (
+                      group.items.map((d) => (
+                        <div key={d.id} className="member-card member-card-static">
+                          <div className="member-main">
+                            <div className="m-no">
+                              {d.distributionNo}
+                              {d.source === 'loan_completion' ? ' · Auto cash refund' : ' · Manual'}
+                              {d.loanNo ? ` · Loan ${d.loanNo}` : ''}
+                            </div>
+                            <strong>
+                              {d.memberNo ? `${d.memberNo} · ` : ''}
+                              {d.memberName}
+                            </strong>
+                            <div className="m-meta">
+                              {formatDate(d.distributedOn)} · {methodLabel(d.method)}
+                              {d.patronageRatePct !== null
+                                ? ` · ${d.patronageRatePct}% of ${formatCentavos(d.interestBaseCentavos ?? 0)} interest`
+                                : ''}
+                              {d.onTime !== null
+                                ? d.onTime
+                                  ? ' · paid before due date'
+                                  : ' · paid on/after due date'
+                                : ''}
+                              {d.reference ? ` · ${d.reference}` : ''}
+                            </div>
+                            {d.note ? <div className="m-meta">{d.note}</div> : null}
+                          </div>
+                          <div className="member-side">
+                            <strong>{formatCentavos(d.amountCentavos)}</strong>
+                          </div>
+                        </div>
+                      ))
+                    )
+                  )}
                 </div>
               )}
 </section>
@@ -1287,8 +1551,7 @@ export default function FinancesPage() {
         <ExpenseModal onClose={() => setIsExpenseModalOpen(false)} onSaved={afterSaved} />
       ) : null}
       {isPatronageModalOpen ? (
-        <PatronageModal
-          members={members}
+        <PatronageBatchModal
           onClose={() => setIsPatronageModalOpen(false)}
           onSaved={afterSaved}
         />

@@ -1,12 +1,11 @@
 -- HiusaFund full schema for Supabase (paste in Supabase SQL Editor)
--- Includes all migrations + schema_migrations tracking records.
+-- Generated from db/migrations/*.sql — do not edit by hand.
 BEGIN;
 
 CREATE TABLE IF NOT EXISTS schema_migrations (
   filename   text PRIMARY KEY,
   applied_at timestamptz NOT NULL DEFAULT now()
 );
-
 
 -- ===================== db/migrations/0001_init.sql =====================
 
@@ -25,17 +24,15 @@ CREATE EXTENSION IF NOT EXISTS pgcrypto;
 CREATE TABLE users (
   id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   email         text NOT NULL,
-  username      text NOT NULL,
   password_hash text NOT NULL,
   display_name  text NOT NULL,
-  role          text NOT NULL CHECK (role IN ('treasurer', 'auditor', 'super_admin')),
+  role          text NOT NULL CHECK (role IN ('treasurer', 'auditor')),
   is_active     boolean NOT NULL DEFAULT true,
   last_login_at timestamptz,
   created_at    timestamptz NOT NULL DEFAULT now(),
   updated_at    timestamptz NOT NULL DEFAULT now()
 );
 CREATE UNIQUE INDEX users_email_lower ON users (lower(email));
-CREATE UNIQUE INDEX users_username_lower ON users (lower(username));
 
 CREATE TABLE sessions (
   id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -254,8 +251,6 @@ CREATE INDEX audit_log_created_idx ON audit_log (created_at DESC);
 CREATE INDEX audit_log_entity_idx ON audit_log (entity_type, entity_id);
 CREATE INDEX audit_log_actor_idx ON audit_log (actor_user_id);
 
-
-
 -- ===================== db/migrations/0002_idempotency.sql =====================
 
 -- Idempotency keys to block duplicate submissions on money-moving endpoints.
@@ -274,8 +269,6 @@ ALTER TABLE fund_contributions ADD COLUMN idempotency_key text;
 CREATE UNIQUE INDEX fund_contributions_idempotency_key_idx
   ON fund_contributions (idempotency_key)
   WHERE idempotency_key IS NOT NULL;
-
-
 
 -- ===================== db/migrations/0003_attendance.sql =====================
 
@@ -328,8 +321,6 @@ CREATE TABLE attendance_records (
 );
 CREATE INDEX attendance_records_member_idx ON attendance_records (member_id);
 CREATE INDEX attendance_records_meeting_idx ON attendance_records (meeting_id);
-
-
 
 -- ===================== db/migrations/0004_paper_alignment.sql =====================
 
@@ -488,8 +479,6 @@ CREATE UNIQUE INDEX journal_entries_opening_balance_idx
   ON journal_entries ((entry_type))
   WHERE entry_type = 'opening_balance' AND voided_at IS NULL;
 
-
-
 -- ===================== db/migrations/0005_rls_lockdown.sql =====================
 
 -- Supabase hardening: enable Row Level Security on every table.
@@ -530,14 +519,477 @@ ALTER TABLE IF EXISTS public.collectibles           ENABLE ROW LEVEL SECURITY;
 ALTER TABLE IF EXISTS public.collectible_payments   ENABLE ROW LEVEL SECURITY;
 ALTER TABLE IF EXISTS public.schema_migrations      ENABLE ROW LEVEL SECURITY;
 
+-- ===================== db/migrations/0006_username_super_admin.sql =====================
 
+-- Usernames for username/password login, plus a super_admin role.
+
+ALTER TABLE users ADD COLUMN IF NOT EXISTS username text;
+
+-- Backfill usernames from the email local part (deduplicated deterministically).
+-- The legacy bootstrap row (email 'admin') gets a distinct username so it can
+-- never collide with a real admin who chose the username "admin".
+UPDATE users u
+   SET username = CASE
+         WHEN lower(u.email) = 'admin'
+           THEN 'admin_bootstrap' || CASE WHEN n.rn > 1 THEN '_' || n.rn ELSE '' END
+         WHEN n.rn = 1 THEN n.base
+         ELSE n.base || '_' || n.rn
+       END
+  FROM (
+    SELECT id,
+           lower(split_part(email, '@', 1)) AS base,
+           row_number() OVER (
+             PARTITION BY lower(split_part(email, '@', 1))
+             ORDER BY created_at, id
+           ) AS rn
+      FROM users
+  ) n
+ WHERE u.id = n.id
+   AND u.username IS NULL;
+
+-- Second pass: dedupe any username that collides with a generated/legacy one
+-- (e.g. legacy admin -> admin_bootstrap vs an existing admin_bootstrap@...).
+UPDATE users u
+   SET username = u.username || '_' || n.rn
+  FROM (
+    SELECT id,
+           row_number() OVER (
+             PARTITION BY lower(username)
+             ORDER BY created_at, id
+           ) AS rn
+      FROM users
+  ) n
+ WHERE u.id = n.id
+   AND n.rn > 1;
+
+ALTER TABLE users ALTER COLUMN username SET NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS users_username_lower ON users (lower(username));
+
+-- Replace the role check to include super_admin.
+DO $$
+DECLARE r record;
+BEGIN
+  FOR r IN
+    SELECT conname
+      FROM pg_constraint
+     WHERE conrelid = 'users'::regclass
+       AND contype = 'c'
+       AND pg_get_constraintdef(oid) ILIKE '%role%'
+  LOOP
+    EXECUTE format('ALTER TABLE users DROP CONSTRAINT %I', r.conname);
+  END LOOP;
+END $$;
+
+ALTER TABLE users ADD CONSTRAINT users_role_check
+  CHECK (role IN ('treasurer', 'auditor', 'super_admin'));
+
+-- ===================== db/migrations/0007_staff_roles.sql =====================
+
+-- Add the secretary staff role alongside treasurer, auditor and super_admin.
+-- The super_admin account manager can create and manage staff accounts.
+
+DO $$
+DECLARE r record;
+BEGIN
+  FOR r IN
+    SELECT conname
+      FROM pg_constraint
+     WHERE conrelid = 'users'::regclass
+       AND contype = 'c'
+       AND pg_get_constraintdef(oid) ILIKE '%role%'
+  LOOP
+    EXECUTE format('ALTER TABLE users DROP CONSTRAINT %I', r.conname);
+  END LOOP;
+END $$;
+
+ALTER TABLE users ADD CONSTRAINT users_role_check
+  CHECK (role IN ('treasurer', 'secretary', 'auditor', 'super_admin'));
+
+-- ===================== db/migrations/0008_fees_and_penalties.sql =====================
+
+-- Hiusa Fund — membership fee, monthly dues, absence penalty, and new-member rule.
+-- Settings stay append-only; existing rows receive the new defaults in place.
+
+ALTER TABLE settings
+  ADD COLUMN membership_fee_centavos bigint NOT NULL DEFAULT 2500
+    CHECK (membership_fee_centavos >= 0),
+  ADD COLUMN monthly_dues_centavos bigint NOT NULL DEFAULT 2500
+    CHECK (monthly_dues_centavos >= 0),
+  ADD COLUMN monthly_dues_due_day integer NOT NULL DEFAULT 1
+    CHECK (monthly_dues_due_day BETWEEN 1 AND 28),
+  ADD COLUMN absence_penalty_centavos bigint NOT NULL DEFAULT 5000
+    CHECK (absence_penalty_centavos >= 0),
+  ADD COLUMN new_member_required_meetings integer NOT NULL DEFAULT 3
+    CHECK (new_member_required_meetings BETWEEN 0 AND 24);
+
+-- Set the active penalty rate to the agreed 10% per month on existing databases.
+UPDATE settings
+   SET penalty_rate_pct = 10
+ WHERE id = (
+   SELECT id FROM settings
+    ORDER BY effective_from DESC, created_at DESC, id DESC
+    LIMIT 1
+ )
+   AND penalty_rate_pct < 10;
+
+-- Automatic collectible sources + period/meeting references for idempotency.
+ALTER TABLE collectibles
+  ADD COLUMN source text NOT NULL DEFAULT 'manual'
+    CHECK (source IN ('manual', 'membership_fee', 'monthly_dues', 'absence_penalty')),
+  ADD COLUMN period_month text
+    CHECK (period_month IS NULL OR period_month ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'),
+  ADD COLUMN source_ref uuid;
+
+CREATE UNIQUE INDEX collectibles_membership_fee_once_idx
+  ON collectibles (member_id)
+  WHERE category = 'membership_fee' AND source = 'membership_fee' AND voided_at IS NULL;
+
+CREATE UNIQUE INDEX collectibles_absence_penalty_once_idx
+  ON collectibles (member_id, source_ref)
+  WHERE category = 'absence_penalty' AND source = 'absence_penalty'
+    AND source_ref IS NOT NULL AND voided_at IS NULL;
+
+CREATE UNIQUE INDEX collectibles_monthly_dues_once_idx
+  ON collectibles (member_id, period_month)
+  WHERE category = 'monthly_dues' AND source = 'monthly_dues'
+    AND period_month IS NOT NULL AND voided_at IS NULL;
+
+-- ===================== db/migrations/0009_load_requests.sql =====================
+
+-- HiusaFund — Load Requests and Approval workflow.
+-- Adds the president staff role and stores load requests separately from the
+-- cashbook: submitting or approving a request never posts a journal entry or
+-- deducts fund cash. Actual disbursement must be recorded through the normal
+-- financial workflow.
+
+-- Extend the users role constraint with the president role.
+DO $$
+DECLARE r record;
+BEGIN
+  FOR r IN
+    SELECT conname
+      FROM pg_constraint
+     WHERE conrelid = 'users'::regclass
+       AND contype = 'c'
+       AND pg_get_constraintdef(oid) ILIKE '%role%'
+  LOOP
+    EXECUTE format('ALTER TABLE users DROP CONSTRAINT %I', r.conname);
+  END LOOP;
+END $$;
+
+ALTER TABLE users ADD CONSTRAINT users_role_check
+  CHECK (role IN ('treasurer', 'secretary', 'president', 'auditor', 'super_admin'));
+
+CREATE SEQUENCE load_request_no_seq START 1;
+
+CREATE TABLE load_requests (
+  id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  request_no          text NOT NULL UNIQUE,
+  requester_user_id   uuid NOT NULL REFERENCES users(id),
+  requester_name      text NOT NULL,
+  mobile_number       text NOT NULL,
+  network_provider    text NOT NULL,
+  load_amount_centavos bigint NOT NULL CHECK (load_amount_centavos > 0),
+  purpose             text NOT NULL,
+  remarks             text,
+  request_date        date NOT NULL,
+  status              text NOT NULL DEFAULT 'PENDING'
+                       CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED')),
+  approver_user_id    uuid REFERENCES users(id),
+  approved_on         date,
+  approved_at         timestamptz,
+  rejection_reason    text,
+  created_at          timestamptz NOT NULL DEFAULT now(),
+  updated_at          timestamptz NOT NULL DEFAULT now(),
+  CHECK (approver_user_id IS NULL OR approver_user_id <> requester_user_id),
+  CHECK (
+    (status = 'PENDING'
+      AND approver_user_id IS NULL
+      AND approved_on IS NULL
+      AND approved_at IS NULL
+      AND rejection_reason IS NULL)
+    OR (status = 'APPROVED'
+      AND approver_user_id IS NOT NULL
+      AND approved_on IS NOT NULL
+      AND approved_at IS NOT NULL
+      AND rejection_reason IS NULL)
+    OR (status = 'REJECTED'
+      AND approver_user_id IS NOT NULL
+      AND approved_on IS NOT NULL
+      AND approved_at IS NOT NULL
+      AND rejection_reason IS NOT NULL
+      AND btrim(rejection_reason) <> '')
+  )
+);
+
+CREATE INDEX load_requests_requester_idx ON load_requests (requester_user_id);
+CREATE INDEX load_requests_status_idx ON load_requests (status);
+CREATE INDEX load_requests_approver_idx ON load_requests (approver_user_id);
+CREATE INDEX load_requests_created_idx ON load_requests (created_at DESC);
+
+-- Match the Supabase lockdown: enable RLS with no public policies.
+ALTER TABLE load_requests ENABLE ROW LEVEL SECURITY;
+
+-- ===================== db/migrations/0010_loan_requests.sql =====================
+
+-- HiusaFund — Loan Requests and Approval workflow.
+-- Officers file a loan request for a member; the president or super admin
+-- approves or rejects it. This is a decision record only: submitting or
+-- approving a request never posts a journal entry, creates a loan, or moves
+-- fund cash. The treasurer still issues the actual loan from the Loans page.
+-- The earlier load_requests table is left in place so its history is not lost.
+
+CREATE SEQUENCE loan_request_no_seq START 1;
+
+CREATE TABLE loan_requests (
+  id                   uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  request_no           text NOT NULL UNIQUE,
+  requester_user_id    uuid NOT NULL REFERENCES users(id),
+  requester_name       text NOT NULL,
+  member_id            uuid NOT NULL REFERENCES members(id),
+  loan_amount_centavos bigint NOT NULL CHECK (loan_amount_centavos > 0),
+  term_months          integer NOT NULL CHECK (term_months BETWEEN 1 AND 60),
+  purpose              text NOT NULL,
+  remarks              text,
+  request_date         date NOT NULL,
+  status               text NOT NULL DEFAULT 'PENDING'
+                       CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED')),
+  approver_user_id     uuid REFERENCES users(id),
+  approved_on          date,
+  approved_at          timestamptz,
+  rejection_reason     text,
+  created_at           timestamptz NOT NULL DEFAULT now(),
+  updated_at           timestamptz NOT NULL DEFAULT now(),
+  CHECK (approver_user_id IS NULL OR approver_user_id <> requester_user_id),
+  CHECK (
+    (status = 'PENDING'
+      AND approver_user_id IS NULL
+      AND approved_on IS NULL
+      AND approved_at IS NULL
+      AND rejection_reason IS NULL)
+    OR (status = 'APPROVED'
+      AND approver_user_id IS NOT NULL
+      AND approved_on IS NOT NULL
+      AND approved_at IS NOT NULL
+      AND rejection_reason IS NULL)
+    OR (status = 'REJECTED'
+      AND approver_user_id IS NOT NULL
+      AND approved_on IS NOT NULL
+      AND approved_at IS NOT NULL
+      AND rejection_reason IS NOT NULL
+      AND btrim(rejection_reason) <> '')
+  )
+);
+
+CREATE INDEX loan_requests_requester_idx ON loan_requests (requester_user_id);
+CREATE INDEX loan_requests_member_idx ON loan_requests (member_id);
+CREATE INDEX loan_requests_status_idx ON loan_requests (status);
+CREATE INDEX loan_requests_approver_idx ON loan_requests (approver_user_id);
+CREATE INDEX loan_requests_created_idx ON loan_requests (created_at DESC);
+
+-- Match the Supabase lockdown: enable RLS with no public policies.
+ALTER TABLE loan_requests ENABLE ROW LEVEL SECURITY;
+
+-- ===================== db/migrations/0011_loan_request_fulfillment.sql =====================
+
+-- Loan requests can now be fulfilled by an issued loan, and loans can carry a
+-- request reference or an explicit exception reason (no plain manual loans).
+ALTER TABLE loan_requests
+  ADD COLUMN loan_id uuid REFERENCES loans(id);
+
+ALTER TABLE loans
+  ADD COLUMN loan_request_id uuid REFERENCES loan_requests(id),
+  ADD COLUMN issued_by uuid REFERENCES users(id),
+  ADD COLUMN issued_at timestamptz,
+  ADD COLUMN exception_reason text;
+
+-- One loan per request, and one request per loan.
+CREATE UNIQUE INDEX loans_loan_request_id_idx
+  ON loans (loan_request_id)
+  WHERE loan_request_id IS NOT NULL;
+
+CREATE UNIQUE INDEX loan_requests_loan_id_idx
+  ON loan_requests (loan_id)
+  WHERE loan_id IS NOT NULL;
+
+-- Replace any status check with a state check that knows about FULFILLED.
+DO $$
+DECLARE
+  constraint_name text;
+BEGIN
+  FOR constraint_name IN
+    SELECT conname
+      FROM pg_constraint
+     WHERE conrelid = 'loan_requests'::regclass
+       AND contype = 'c'
+  LOOP
+    EXECUTE format('ALTER TABLE loan_requests DROP CONSTRAINT %I', constraint_name);
+  END LOOP;
+END $$;
+
+ALTER TABLE loan_requests
+  ADD CONSTRAINT loan_requests_state_check CHECK (
+    (status = 'PENDING'
+      AND approver_user_id IS NULL
+      AND approved_on IS NULL
+      AND approved_at IS NULL
+      AND rejection_reason IS NULL
+      AND loan_id IS NULL)
+    OR
+    (status = 'APPROVED'
+      AND approver_user_id IS NOT NULL
+      AND approved_on IS NOT NULL
+      AND approved_at IS NOT NULL
+      AND rejection_reason IS NULL
+      AND loan_id IS NULL)
+    OR
+    (status = 'REJECTED'
+      AND approver_user_id IS NOT NULL
+      AND approved_on IS NOT NULL
+      AND approved_at IS NOT NULL
+      AND rejection_reason IS NOT NULL
+      AND btrim(rejection_reason) <> ''
+      AND loan_id IS NULL)
+    OR
+    (status = 'FULFILLED'
+      AND approver_user_id IS NOT NULL
+      AND approved_on IS NOT NULL
+      AND approved_at IS NOT NULL
+      AND rejection_reason IS NULL
+      AND loan_id IS NOT NULL)
+  );
+
+-- A loan is either request-backed or exception-backed; legacy loans may be null on both.
+ALTER TABLE loans
+  ADD CONSTRAINT loans_request_or_exception_check
+  CHECK (loan_request_id IS NULL OR exception_reason IS NULL);
+
+-- ===================== db/migrations/0012_patronage_and_five_month_terms.sql =====================
+
+-- Patronage cash refunds earned when a member fully pays a loan:
+--   50% of the loan's total interest if fully paid strictly before its due date,
+--   25% if fully paid on or after the due date.
+-- Auto payouts are linked to the loan that earned them; manual distributions
+-- keep source = 'manual' and no loan link.
+ALTER TABLE patronage_distributions
+  ADD COLUMN loan_id uuid REFERENCES loans(id),
+  ADD COLUMN source text NOT NULL DEFAULT 'manual'
+    CHECK (source IN ('manual', 'loan_completion')),
+  ADD COLUMN patronage_rate_pct numeric(6,3),
+  ADD COLUMN interest_base_centavos bigint,
+  ADD COLUMN on_time boolean,
+  ADD CONSTRAINT patronage_distributions_source_fields_check CHECK (
+    (source = 'manual'
+      AND loan_id IS NULL
+      AND patronage_rate_pct IS NULL
+      AND interest_base_centavos IS NULL
+      AND on_time IS NULL)
+    OR
+    (source = 'loan_completion'
+      AND loan_id IS NOT NULL
+      AND patronage_rate_pct IN (50, 25)
+      AND interest_base_centavos IS NOT NULL
+      AND interest_base_centavos >= 0
+      AND on_time IS NOT NULL)
+  );
+
+-- A loan can earn at most one patronage payout.
+CREATE UNIQUE INDEX patronage_distributions_loan_id_idx
+  ON patronage_distributions (loan_id)
+  WHERE loan_id IS NOT NULL;
+CREATE INDEX patronage_distributions_source_idx ON patronage_distributions (source);
+
+-- ===================== db/migrations/0013_patronage_batches.sql =====================
+
+-- Patronage batches: a period worksheet that splits a declared pool across
+-- members in proportion to the loan interest they paid during the period.
+-- Existing automatic loan-completion refunds and manual entries stay as-is.
+CREATE SEQUENCE patronage_batch_no_seq START 1;
+
+CREATE TABLE patronage_batches (
+  id                   uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  batch_no             text NOT NULL UNIQUE,
+  period_start         date NOT NULL,
+  period_end           date NOT NULL,
+  pool_centavos        bigint NOT NULL CHECK (pool_centavos > 0),
+  basis                text NOT NULL DEFAULT 'interest_paid'
+    CHECK (basis IN ('interest_paid')),
+  total_basis_centavos bigint NOT NULL CHECK (total_basis_centavos > 0),
+  distributed_on       date NOT NULL,
+  method               text NOT NULL DEFAULT 'cash' CHECK (method IN ('cash', 'gcash', 'bank')),
+  reference            text,
+  note                 text,
+  journal_entry_id     uuid NOT NULL REFERENCES journal_entries(id),
+  created_by           uuid NOT NULL REFERENCES users(id),
+  idempotency_key      text,
+  created_at           timestamptz NOT NULL DEFAULT now(),
+  CHECK (period_start <= period_end)
+);
+CREATE UNIQUE INDEX patronage_batches_idempotency_key_idx
+  ON patronage_batches (idempotency_key) WHERE idempotency_key IS NOT NULL;
+CREATE INDEX patronage_batches_period_idx ON patronage_batches (period_start, period_end);
+CREATE INDEX patronage_batches_date_idx ON patronage_batches (distributed_on DESC, created_at DESC);
+CREATE INDEX patronage_batches_journal_entry_idx ON patronage_batches (journal_entry_id);
+
+ALTER TABLE patronage_batches ENABLE ROW LEVEL SECURITY;
+
+ALTER TABLE patronage_distributions
+  ADD COLUMN batch_id uuid REFERENCES patronage_batches(id),
+  ADD COLUMN basis_centavos bigint;
+
+ALTER TABLE patronage_distributions DROP CONSTRAINT patronage_distributions_source_check;
+ALTER TABLE patronage_distributions
+  ADD CONSTRAINT patronage_distributions_source_check
+    CHECK (source IN ('manual', 'loan_completion', 'batch'));
+
+ALTER TABLE patronage_distributions DROP CONSTRAINT patronage_distributions_source_fields_check;
+ALTER TABLE patronage_distributions
+  ADD CONSTRAINT patronage_distributions_source_fields_check CHECK (
+    (source = 'manual'
+      AND loan_id IS NULL
+      AND batch_id IS NULL
+      AND patronage_rate_pct IS NULL
+      AND interest_base_centavos IS NULL
+      AND on_time IS NULL
+      AND basis_centavos IS NULL)
+    OR
+    (source = 'loan_completion'
+      AND loan_id IS NOT NULL
+      AND batch_id IS NULL
+      AND patronage_rate_pct IN (50, 25)
+      AND interest_base_centavos IS NOT NULL
+      AND interest_base_centavos >= 0
+      AND on_time IS NOT NULL
+      AND basis_centavos IS NULL)
+    OR
+    (source = 'batch'
+      AND loan_id IS NULL
+      AND batch_id IS NOT NULL
+      AND patronage_rate_pct IS NULL
+      AND interest_base_centavos IS NULL
+      AND on_time IS NULL
+      AND basis_centavos IS NOT NULL
+      AND basis_centavos > 0)
+  );
+
+CREATE UNIQUE INDEX patronage_distributions_batch_member_idx
+  ON patronage_distributions (batch_id, member_id) WHERE batch_id IS NOT NULL;
+CREATE INDEX patronage_distributions_batch_idx ON patronage_distributions (batch_id);
 
 INSERT INTO schema_migrations (filename) VALUES
   ('0001_init.sql'),
   ('0002_idempotency.sql'),
   ('0003_attendance.sql'),
   ('0004_paper_alignment.sql'),
-  ('0005_rls_lockdown.sql')
+  ('0005_rls_lockdown.sql'),
+  ('0006_username_super_admin.sql'),
+  ('0007_staff_roles.sql'),
+  ('0008_fees_and_penalties.sql'),
+  ('0009_load_requests.sql'),
+  ('0010_loan_requests.sql'),
+  ('0011_loan_request_fulfillment.sql'),
+  ('0012_patronage_and_five_month_terms.sql'),
+  ('0013_patronage_batches.sql')
 ON CONFLICT (filename) DO NOTHING;
 
 COMMIT;

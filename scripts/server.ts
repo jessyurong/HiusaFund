@@ -23,6 +23,8 @@ import * as memberReportModule from '../api/_routes/reports/member';
 import * as reportExportModule from '../api/_routes/reports/export';
 import * as expensesModule from '../api/_routes/expenses/index';
 import * as patronageModule from '../api/_routes/patronage/index';
+import * as patronageBatchModule from '../api/_routes/patronage/batches/index';
+import * as patronageBatchPreviewModule from '../api/_routes/patronage/batches/preview';
 import * as collectiblesModule from '../api/_routes/collectibles/index';
 import * as collectiblePayModule from '../api/_routes/collectibles/pay';
 import * as monthlyDuesModule from '../api/_routes/collectibles/monthly-dues';
@@ -74,6 +76,8 @@ const memberReportHandler = toHandler(memberReportModule);
 const reportExportHandler = toHandler(reportExportModule);
 const expensesHandler = toHandler(expensesModule);
 const patronageHandler = toHandler(patronageModule);
+const patronageBatchHandler = toHandler(patronageBatchModule);
+const patronageBatchPreviewHandler = toHandler(patronageBatchPreviewModule);
 const collectiblesHandler = toHandler(collectiblesModule);
 const collectiblePayHandler = toHandler(collectiblePayModule);
 const monthlyDuesHandler = toHandler(monthlyDuesModule);
@@ -172,6 +176,18 @@ const routes: Route[] = [
   { method: 'POST', pattern: /^\/api\/expenses$/, paramNames: [], handler: expensesHandler },
   { method: 'GET', pattern: /^\/api\/patronage$/, paramNames: [], handler: patronageHandler },
   { method: 'POST', pattern: /^\/api\/patronage$/, paramNames: [], handler: patronageHandler },
+  {
+    method: 'POST',
+    pattern: /^\/api\/patronage\/batches$/,
+    paramNames: [],
+    handler: patronageBatchHandler,
+  },
+  {
+    method: 'POST',
+    pattern: /^\/api\/patronage\/batches\/preview$/,
+    paramNames: [],
+    handler: patronageBatchPreviewHandler,
+  },
   {
     method: 'GET',
     pattern: /^\/api\/collectibles$/,

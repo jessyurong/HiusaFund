@@ -2954,6 +2954,134 @@ async function main() {
     assert.ok(!userAuditText.includes('password_hash'), 'audit never exposes password_hash field');
     ok('self-protections enforced; staff account audit trail recorded without password data');
 
+    // ---------- patronage batch worksheet ----------
+    const batchPeriod = { periodStart: '2000-01-01', periodEnd: today };
+    r = await call('/api/patronage/batches/preview', {
+      method: 'POST',
+      cookie: auditorCookie,
+      body: { ...batchPeriod, poolPesos: 100 },
+    });
+    assert.equal(r.status, 403, 'auditor cannot preview a patronage batch');
+    r = await call('/api/patronage/batches/preview', {
+      method: 'POST',
+      cookie,
+      body: { ...batchPeriod, poolPesos: 100 },
+    });
+    assert.equal(r.status, 200, 'treasurer previews a patronage batch');
+    const batchPreview = r.json.preview;
+    assert.ok(batchPreview.rows.length > 0, 'batch preview has at least one recipient');
+    assert.ok(batchPreview.totalBasisCentavos > 0, 'batch preview has an interest basis');
+    const previewPool = batchPreview.rows.reduce(
+      (sum: number, row: { amountCentavos: number }) => sum + row.amountCentavos,
+      0,
+    );
+    assert.equal(previewPool, 10000, 'batch preview allocations sum to the pool');
+    assert.ok(batchPreview.availableCashCentavos >= 10000, 'batch preview reports available cash');
+    r = await call('/api/patronage/batches', {
+      method: 'POST',
+      cookie,
+      body: {
+        ...batchPeriod,
+        poolPesos: ((batchPreview.availableCashCentavos + 1) / 100).toFixed(2),
+        distributedOn: today,
+        method: 'cash',
+        idempotencyKey: 'pat-batch-too-big',
+      },
+    });
+    assert.equal(r.status, 400, 'batch pool above available cash is blocked');
+    r = await call('/api/patronage/batches', {
+      method: 'POST',
+      cookie,
+      body: {
+        ...batchPeriod,
+        poolPesos: 100,
+        distributedOn: today,
+        method: 'cash',
+        reference: 'BATCH-REF',
+        note: 'Smoke batch',
+        idempotencyKey: 'pat-batch-1',
+      },
+    });
+    assert.equal(r.status, 201, 'patronage batch recorded');
+    const batch = r.json.batch;
+    assert.match(batch.batchNo, /^PAB-\d{4}$/, 'batch gets a PAB number');
+    assert.equal(batch.poolCentavos, 10000);
+    assert.equal(batch.totalBasisCentavos, batchPreview.totalBasisCentavos);
+    assert.equal(batch.distributionCount, batchPreview.rows.length);
+    assert.equal(batch.note, 'Smoke batch');
+    r = await call('/api/patronage/batches', {
+      method: 'POST',
+      cookie,
+      body: {
+        ...batchPeriod,
+        poolPesos: 100,
+        distributedOn: today,
+        idempotencyKey: 'pat-batch-1',
+      },
+    });
+    assert.equal(r.status, 409, 'duplicate batch idempotency key blocked');
+    r = await call('/api/patronage/batches', {
+      method: 'POST',
+      cookie,
+      body: {
+        ...batchPeriod,
+        poolPesos: 100,
+        distributedOn: today,
+        idempotencyKey: 'pat-batch-2',
+      },
+    });
+    assert.equal(r.status, 409, 'overlapping batch period blocked');
+    r = await call('/api/patronage?limit=200', { cookie: auditorCookie });
+    assert.equal(r.status, 200);
+    assert.ok(
+      r.json.batches.some((b: { id: string }) => b.id === batch.id),
+      'batch appears in patronage list',
+    );
+    const batchDistributions = r.json.distributions.filter(
+      (d: { batchId: string | null }) => d.batchId === batch.id,
+    );
+    assert.equal(batchDistributions.length, batch.distributionCount);
+    assert.equal(
+      batchDistributions.reduce(
+        (sum: number, d: { amountCentavos: number }) => sum + d.amountCentavos,
+        0,
+      ),
+      10000,
+    );
+    assert.ok(
+      batchDistributions.every(
+        (d: { source: string; basisCentavos: number; batchNo: string }) =>
+          d.source === 'batch' && d.basisCentavos > 0 && d.batchNo === batch.batchNo,
+      ),
+      'batch distributions carry their batch source, basis and number',
+    );
+    const batchLines = await sql.query(
+      `SELECT l.account, l.debit_centavos, l.credit_centavos
+         FROM journal_lines l
+        WHERE l.journal_entry_id = $1
+        ORDER BY l.account`,
+      [batch.journalEntryId],
+    );
+    assert.deepEqual(
+      batchLines.rows.map((row: { account: string; debit_centavos: string; credit_centavos: string }) => [
+        row.account,
+        Number(row.debit_centavos),
+        Number(row.credit_centavos),
+      ]),
+      [
+        ['CASH_ON_HAND', 0, 10000],
+        ['PATRONAGE_DISTRIBUTED', 10000, 0],
+      ],
+      'batch posts one balanced journal entry',
+    );
+    const batchAudit = await sql.query(
+      `SELECT count(*)::int AS n FROM audit_log
+        WHERE action = 'patronage.batch.create' AND entity_id = $1`,
+      [batch.id],
+    );
+    assert.equal(batchAudit.rows[0].n, 1, 'batch creation is audited once');
+    ok('patronage batch previews, blocks overdraw/overlap/duplicates, posts one entry and lists');
+
     // ---------- unified finance history ----------
     r = await call('/api/finance/history?limit=200', { cookie });
     assert.equal(r.status, 200, 'finance history is readable by signed-in users');
@@ -2991,6 +3119,13 @@ async function main() {
     assert.ok(
       history.some((e) => e.label.startsWith('Patronage PAT-') && e.direction === 'deduction'),
       'patronage distributions appear as deductions',
+    );
+    assert.ok(
+      history.some(
+        (e) =>
+          e.label.startsWith(`Patronage batch ${batch.batchNo}`) && e.direction === 'deduction',
+      ),
+      'patronage batches appear once with their batch label',
     );
     assert.ok(
       history.some((e) => e.label.startsWith('Loan disbursement L-') && e.direction === 'deduction'),
