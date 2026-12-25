@@ -10,7 +10,7 @@ import {
   overdueTotalCentavos,
   sumAgingBuckets,
 } from '../api/_shared/reports';
-import { buildInstallmentSchedule, type InstallmentState } from '../api/_shared/finance';
+import type { InstallmentState } from '../api/_shared/finance';
 import { csvCell, csvLine, csvPesos, toCsv } from '../api/_lib/csv';
 
 test('bucketForOverdueDays maps days past due to the right aging bucket', () => {
@@ -56,20 +56,30 @@ test('addToAgingBucket, sumAgingBuckets and overdueTotalCentavos', () => {
 });
 
 test('computeAgingBuckets splits unpaid installments by days past due and grace period', () => {
-  // ₱1,000 principal + ₱50 interest over 2 months, issued 2026-01-31:
-  // installment 1 due 2026-02-28, installment 2 due 2026-03-31 (52,500c each).
-  const schedule: InstallmentState[] = buildInstallmentSchedule({
-    principalCentavos: 100000,
-    interestCentavos: 5000,
-    termMonths: 2,
-    issuedOn: '2026-01-31',
-  }).map((inst) => ({
-    ...inst,
-    penaltyCentavos: 0,
-    paidPrincipalCentavos: 0,
-    paidInterestCentavos: 0,
-    paidPenaltyCentavos: 0,
-  }));
+  // ₱1,000 principal + ₱50 interest split over 2 installments of 52,500c each,
+  // due 2026-02-28 and 2026-03-31.
+  const schedule: InstallmentState[] = [
+    {
+      installmentNo: 1,
+      dueOn: '2026-02-28',
+      principalCentavos: 50000,
+      interestCentavos: 2500,
+      penaltyCentavos: 0,
+      paidPrincipalCentavos: 0,
+      paidInterestCentavos: 0,
+      paidPenaltyCentavos: 0,
+    },
+    {
+      installmentNo: 2,
+      dueOn: '2026-03-31',
+      principalCentavos: 50000,
+      interestCentavos: 2500,
+      penaltyCentavos: 0,
+      paidPrincipalCentavos: 0,
+      paidInterestCentavos: 0,
+      paidPenaltyCentavos: 0,
+    },
+  ];
 
   // Before any due date: everything is current.
   let buckets = computeAgingBuckets(schedule, '2026-02-20', 0);

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../lib/api';
 import { manilaToday } from '../../api/_shared/dates';
 import {
+  LOAN_INSTALLMENT_INTERVAL_MONTHS,
   buildInstallmentSchedule,
   checkLoanEligibility,
   computeFlatInterestCentavos,
@@ -34,7 +35,7 @@ export default function NewLoanModal({
   const [exceptionReason, setExceptionReason] = useState('');
   const [memberId, setMemberId] = useState(members[0]?.id ?? '');
   const [principalPesos, setPrincipalPesos] = useState('');
-  const [termMonths, setTermMonths] = useState('3');
+  const [termMonths, setTermMonths] = useState('5');
   const [issuedOn, setIssuedOn] = useState(manilaToday());
   const [purpose, setPurpose] = useState('');
   const [busy, setBusy] = useState(false);
@@ -64,7 +65,14 @@ export default function NewLoanModal({
     if (principalCentavos <= 0) return null;
     if (!/^\d+$/.test(termMonths.trim())) return null;
     const term = Number(termMonths.trim());
-    if (!Number.isInteger(term) || term < 1 || term > 60) return null;
+    if (
+      !Number.isInteger(term) ||
+      term < LOAN_INSTALLMENT_INTERVAL_MONTHS ||
+      term > 60 ||
+      term % LOAN_INSTALLMENT_INTERVAL_MONTHS !== 0
+    ) {
+      return null;
+    }
     const interestCentavos = computeFlatInterestCentavos(
       principalCentavos,
       settings.interestRatePct,
@@ -96,7 +104,7 @@ export default function NewLoanModal({
       return;
     }
     if (!preview) {
-      setError('Enter a valid loan amount and a whole-number term from 1 to 60 months.');
+      setError('Enter a valid loan amount and a term that is a multiple of 5 months (5–60).');
       return;
     }
     if (!preview.eligibility.ok) {
@@ -285,14 +293,17 @@ export default function NewLoanModal({
               <input
                 type="number"
                 inputMode="numeric"
-                min="1"
+                min={LOAN_INSTALLMENT_INTERVAL_MONTHS}
                 max="60"
-                step="1"
+                step={LOAN_INSTALLMENT_INTERVAL_MONTHS}
                 value={termMonths}
                 onChange={(e) => setTermMonths(e.target.value)}
                 disabled={requestLocked}
                 required
               />
+              <span className="muted">
+                Multiple of 5 months — payments due every 5 months.
+              </span>
             </label>
           </div>
 
@@ -342,12 +353,17 @@ export default function NewLoanModal({
                 <dd>{preview.schedule[0].dueOn}</dd>
                 <dt>Maturity date</dt>
                 <dd>{preview.schedule[preview.schedule.length - 1].dueOn}</dd>
+                <dt>Payments</dt>
+                <dd>
+                  {preview.schedule.length} installment{preview.schedule.length === 1 ? '' : 's'}{' '}
+                  · every {LOAN_INSTALLMENT_INTERVAL_MONTHS} months
+                </dd>
                 <dt>Installment</dt>
                 <dd>
                   {formatCentavos(
                     preview.schedule[0].principalCentavos + preview.schedule[0].interestCentavos,
                   )}{' '}
-                  / mo
+                  / 5 months
                   {preview.schedule.length > 1 ? ' (last adjusted for rounding)' : ''}
                 </dd>
               </dl>

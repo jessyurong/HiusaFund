@@ -20,6 +20,7 @@ import {
   requireString,
 } from '../../_lib/validate';
 import { manilaToday } from '../../_shared/dates';
+import { isValidLoanTermMonths } from '../../_shared/finance';
 import {
   LOAN_REQUEST_CREATE_ROLES,
   LOAN_REQUEST_STATUS_VALUES,
@@ -115,6 +116,9 @@ async function createLoanRequest(req: VercelRequest, res: VercelResponse): Promi
 
   const memberId = requireString(body.memberId, 'Member', 64);
   const termMonths = requireIntegerInRange(body.termMonths, 'Term (months)', 1, 60);
+  if (!isValidLoanTermMonths(termMonths)) {
+    throw badRequest('Term must be a multiple of 5 months (5, 10, 15, ... up to 60).');
+  }
   const purpose = requireString(body.purpose, 'Purpose', 300);
   const remarks = optionalString(body.remarks, 'Remarks', 1000);
   const requestDate = requireDate(body.requestDate, 'Request date', manilaToday());

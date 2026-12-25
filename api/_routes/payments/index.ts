@@ -14,7 +14,13 @@ import {
   requireOneOf,
 } from '../../_lib/validate';
 import { manilaToday } from '../../_shared/dates';
-import { allocatePayment, assessSchedulePenalties } from '../../_shared/finance';
+import {
+  allocatePayment,
+  assessSchedulePenalties,
+  computePatronageCentavos,
+  isPatronageOnTime,
+  patronageRatePct,
+} from '../../_shared/finance';
 import { formatCentavos } from '../../_shared/money';
 import type { Loan, Payment, PaymentMethod, PaymentReceipt } from '../../_shared/domain';
 
@@ -57,6 +63,7 @@ interface LoanLockRow {
   penalty_rate_pct: number;
   grace_days: number;
   status: Loan['status'];
+  maturity_on: string | null;
 }
 
 interface ScheduleLockRow {
@@ -176,7 +183,7 @@ async function createPayment(req: VercelRequest, res: VercelResponse): Promise<v
                 l.principal_centavos, l.interest_centavos,
                 l.outstanding_principal_centavos, l.outstanding_interest_centavos,
                 l.outstanding_penalty_centavos, l.total_paid_centavos, l.status,
-                s.penalty_rate_pct, s.grace_days
+                l.maturity_on, s.penalty_rate_pct, s.grace_days
            FROM loans l
            JOIN members m ON m.id = l.member_id
            JOIN settings s ON s.id = l.settings_id
@@ -381,6 +388,86 @@ async function createPayment(req: VercelRequest, res: VercelResponse): Promise<v
       paymentRow.id,
       journalEntryId,
     ]);
+
+    if (allocation.fullyPaid) {
+      const interestBaseCentavos = Number(loan.interest_centavos);
+      const maturityOn = loan.maturity_on ?? schedule[schedule.length - 1]?.dueOn ?? receivedOn;
+      const onTime = isPatronageOnTime(receivedOn, maturityOn);
+      const ratePct = patronageRatePct(onTime);
+      const patronageCentavos = computePatronageCentavos(interestBaseCentavos, onTime);
+      if (patronageCentavos > 0) {
+        const distributionNo = await nextNo(tx, 'patronage_no_seq', 'PAT');
+        const patronageJournalId = await postJournalEntry(tx, {
+          entryType: 'patronage_distribution',
+          occurredOn: receivedOn,
+          memo: `Patronage ${distributionNo} for Loan ${loan.loan_no} (${loan.member_name}) - ${ratePct}% of interest, fully paid ${onTime ? 'before' : 'on/after'} due date ${maturityOn}`,
+          referenceType: 'patronage',
+          createdBy: actor.id,
+          lines: [
+            {
+              account: 'PATRONAGE_DISTRIBUTED',
+              debitCentavos: patronageCentavos,
+              creditCentavos: 0,
+            },
+            { account: 'CASH_ON_HAND', debitCentavos: 0, creditCentavos: patronageCentavos },
+          ],
+        });
+        const { rows: patronageRows } = await tx.query<{
+          id: string;
+          distribution_no: string;
+        }>(
+          `INSERT INTO patronage_distributions (
+             distribution_no, member_id, loan_id, amount_centavos, distributed_on,
+             method, reference, note, journal_entry_id, distributed_by, source,
+             patronage_rate_pct, interest_base_centavos, on_time
+           )
+           VALUES ($1, $2, $3, $4, $5, 'cash', $6, $7, $8, $9,
+                   'loan_completion', $10, $11, $12)
+           RETURNING id, distribution_no`,
+          [
+            distributionNo,
+            loan.member_id,
+            loan.id,
+            patronageCentavos,
+            receivedOn,
+            `Loan ${loan.loan_no}`,
+            `Cash patronage refund - ${ratePct}% of ${formatCentavos(interestBaseCentavos)} loan interest; fully paid ${onTime ? 'before' : 'on/after'} due date ${maturityOn}`,
+            patronageJournalId,
+            actor.id,
+            ratePct,
+            interestBaseCentavos,
+            onTime,
+          ],
+        );
+        const patronageRow = patronageRows[0];
+        await tx.query('UPDATE journal_entries SET reference_id = $1 WHERE id = $2', [
+          patronageRow.id,
+          patronageJournalId,
+        ]);
+        await writeAudit(tx, actor, {
+          action: 'patronage.create',
+          entityType: 'patronage',
+          entityId: patronageRow.id,
+          after: {
+            distributionNo: patronageRow.distribution_no,
+            loanId: loan.id,
+            loanNo: loan.loan_no,
+            memberNo: loan.member_no,
+            memberName: loan.member_name,
+            amountCentavos: patronageCentavos,
+            source: 'loan_completion',
+            patronageRatePct: ratePct,
+            interestBaseCentavos,
+            onTime,
+            distributedOn: receivedOn,
+            maturityOn,
+            paymentNo,
+            loanStatus: newStatus,
+          },
+          ip: clientIp(req) ?? forwardedIp(req),
+        });
+      }
+    }
 
     await writeAudit(tx, actor, {
       action: 'payment.create',

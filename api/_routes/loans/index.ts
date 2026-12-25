@@ -27,6 +27,7 @@ import {
   checkLoanEligibility,
   computeFlatInterestCentavos,
   computeLoanBalances,
+  isValidLoanTermMonths,
   type InstallmentState,
 } from '../../_shared/finance';
 import { formatCentavos } from '../../_shared/money';
@@ -342,6 +343,9 @@ async function createLoan(req: VercelRequest, res: VercelResponse): Promise<void
 
   const principalCentavos = requireCentavos(body.principalPesos ?? body.principal, 'Loan amount');
   const termMonths = requireIntegerInRange(body.termMonths, 'Term', 1, 60);
+  if (!isValidLoanTermMonths(termMonths)) {
+    throw badRequest('Term must be a multiple of 5 months (5, 10, 15, ... up to 60).');
+  }
   const issuedOn = requireDate(body.issuedOn, 'Date issued', manilaToday());
   const purpose = optionalString(body.purpose, 'Purpose', 300);
   const idempotencyKey = extractIdempotencyKey(

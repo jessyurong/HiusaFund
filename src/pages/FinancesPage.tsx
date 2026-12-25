@@ -965,8 +965,9 @@ export default function FinancesPage() {
                 <div>
                   <h2>Patronage to members</h2>
                   <p className="report-note">
-                    Shares distributed to members. Shown separately from operating expenses on the
-                    financial statements.
+                    Cash patronage refunds: automatic 50% of loan interest when fully paid before
+                    the due date, 25% when paid on or after the due date. Shown separately from
+                    operating expenses.
                   </p>
                 </div>
                 {canWrite ? (
@@ -986,13 +987,25 @@ export default function FinancesPage() {
                   {distributions.map((d) => (
                     <div key={d.id} className="member-card member-card-static">
                       <div className="member-main">
-                        <div className="m-no">{d.distributionNo}</div>
+                        <div className="m-no">
+                          {d.distributionNo}
+                          {d.source === 'loan_completion' ? ' · Auto cash refund' : ' · Manual'}
+                          {d.loanNo ? ` · Loan ${d.loanNo}` : ''}
+                        </div>
                         <strong>
                           {d.memberNo ? `${d.memberNo} · ` : ''}
                           {d.memberName}
                         </strong>
                         <div className="m-meta">
                           {formatDate(d.distributedOn)} · {methodLabel(d.method)}
+                          {d.patronageRatePct !== null
+                            ? ` · ${d.patronageRatePct}% of ${formatCentavos(d.interestBaseCentavos ?? 0)} interest`
+                            : ''}
+                          {d.onTime !== null
+                            ? d.onTime
+                              ? ' · paid before due date'
+                              : ' · paid on/after due date'
+                            : ''}
                           {d.reference ? ` · ${d.reference}` : ''}
                         </div>
                         {d.note ? <div className="m-meta">{d.note}</div> : null}

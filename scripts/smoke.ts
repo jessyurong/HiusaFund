@@ -385,7 +385,7 @@ async function main() {
     r = await call('/api/loans', {
       method: 'POST',
       cookie: auditorCookie,
-      body: { memberId: mariaId, principalPesos: 1000, termMonths: 2 },
+      body: { memberId: mariaId, principalPesos: 1000, termMonths: 5 },
     });
     assert.equal(r.status, 403, 'auditor cannot issue loans');
     ok('auditor blocked from money writes (403)');
@@ -459,7 +459,7 @@ async function main() {
       body: {
         memberId: mariaId,
         principalPesos: 1000,
-        termMonths: 1,
+        termMonths: 5,
         idempotencyKey: 'loan-ineligible',
       },
     });
@@ -711,7 +711,7 @@ async function main() {
     r = await call('/api/loans', {
       method: 'POST',
       cookie,
-      body: { memberId: mariaId, principalPesos: 11000, termMonths: 3, idempotencyKey: 'loan-overmax' },
+      body: { memberId: mariaId, principalPesos: 11000, termMonths: 5, idempotencyKey: 'loan-overmax' },
     });
     assert.equal(r.status, 400, 'loan above max blocked');
     r = await call('/api/loans', {
@@ -726,16 +726,22 @@ async function main() {
       body: { memberId: mariaId, principalPesos: 1000, termMonths: 1.5, idempotencyKey: 'loan-fracterm' },
     });
     assert.equal(r.status, 400, 'fractional termMonths rejected');
+    r = await call('/api/loans', {
+      method: 'POST',
+      cookie,
+      body: { memberId: mariaId, principalPesos: 1000, termMonths: 3, idempotencyKey: 'loan-nonstep' },
+    });
+    assert.equal(r.status, 400, 'non-multiple-of-5 termMonths rejected');
     ok('loan above max limit and invalid terms blocked (400)');
 
-    // Issue loan of ₱8,000 (5% flat = ₱400 interest, total ₱8,400, 3 months).
+    // Issue loan of ₱8,000 (5% flat = ₱400 interest, total ₱8,400, 5 months).
     r = await call('/api/loans', {
       method: 'POST',
       cookie,
       body: {
         memberId: mariaId,
         principalPesos: 8000,
-        termMonths: 3,
+        termMonths: 5,
         issuedOn: today,
         purpose: 'Sari-sari store',
         exceptionReason: 'Smoke exception: standard test loan',
@@ -758,7 +764,7 @@ async function main() {
       body: {
         memberId: mariaId,
         principalPesos: 8000,
-        termMonths: 3,
+        termMonths: 5,
         issuedOn: today,
         idempotencyKey: 'loan-1',
       },
@@ -770,7 +776,7 @@ async function main() {
     r = await call('/api/loans', {
       method: 'POST',
       cookie,
-      body: { memberId: mariaId, principalPesos: 5000, termMonths: 2, idempotencyKey: 'loan-nofunds' },
+      body: { memberId: mariaId, principalPesos: 5000, termMonths: 5, idempotencyKey: 'loan-nofunds' },
     });
     assert.equal(r.status, 400, 'loan above available funds blocked');
     ok('loan above available funds blocked (400)');
@@ -824,6 +830,24 @@ async function main() {
     assert.equal(r.json.receipt.loanRemainingBalanceAfterCentavos, 0);
     ok('full payoff marks loan fully_paid with unique receipt RCP-0002');
 
+    // Fully paid before the due date -> automatic 50% interest cash patronage.
+    r = await call('/api/patronage?limit=200', { cookie });
+    assert.equal(r.status, 200);
+    const autoPatronage = r.json.distributions.find(
+      (d: { loanId: string | null }) => d.loanId === loanId,
+    );
+    assert.ok(autoPatronage, 'fully paid loan auto-creates a patronage payout');
+    assert.equal(autoPatronage.source, 'loan_completion');
+    assert.equal(autoPatronage.amountCentavos, 20000, '50% of ₱400 interest = ₱200');
+    assert.equal(autoPatronage.patronageRatePct, 50);
+    assert.equal(autoPatronage.interestBaseCentavos, 40000);
+    assert.equal(autoPatronage.onTime, true);
+    assert.equal(autoPatronage.method, 'cash');
+    r = await call(`/api/loans/${loanId}`, { cookie });
+    assert.equal(r.status, 200);
+    assert.equal(r.json.patronage.distributionNo, autoPatronage.distributionNo);
+    ok('full payoff auto-records cash patronage refund (50% before due date)');
+
     // Double-entry journal stays balanced across all entries.
     const unbalanced = await sql.query(
       `SELECT journal_entry_id FROM journal_lines
@@ -874,7 +898,7 @@ async function main() {
     assert.equal(Number(loanRow.rows[0].outstanding), 0, 'paid-off loan has zero stored outstanding');
     assert.equal(summary.json.summary.totalOutstandingCentavos, 0, 'summary shows zero outstanding');
     assert.equal(summary.json.summary.activeCount, 0, 'summary shows no active loans');
-    assert.equal(cashCentavos, 1240000 + 5000, 'cashbook reflects contributions, disbursement, payments');
+    assert.equal(cashCentavos, 1225000, 'cashbook reflects contributions, disbursement, payments, patronage');
     ok('loan summary/cashbook figures reconcile after contribution, disbursement and payoff');
 
     // ---------- editable attendance policy in settings ----------
@@ -1151,17 +1175,18 @@ async function main() {
     ok('report endpoints validate dates, member ids, methods and export types');
 
     // Issue two backdated loans so the aging report has overdue buckets:
-    // Loan A (₱1,000 / 3 months, issued ~3 months ago) → installments land in
-    // 61–90, 31–60 and 1–30 day buckets (grace 3); Loan B (₱500 / 1 month,
-    // issued ~6.5 months ago) → 90+ bucket.
+    // Loan A (₱1,000 / 15 months = 3 payments every 5 months, issued ~15.5
+    // months ago) → 3 overdue installments (two in 90+ and one in 1–30);
+    // Loan B (₱500 / 5 months = 1 payment, issued ~20 months ago) → 90+ bucket
+    // and the oldest overdue loan.
     r = await call('/api/loans', {
       method: 'POST',
       cookie,
       body: {
         memberId: mariaId,
         principalPesos: 1000,
-        termMonths: 3,
-        issuedOn: addDays(today, -96),
+        termMonths: 15,
+        issuedOn: addDays(today, -470),
         purpose: 'Report aging A',
         exceptionReason: 'Smoke exception: report aging scenario',
         idempotencyKey: 'loan-report-a',
@@ -1175,8 +1200,8 @@ async function main() {
       body: {
         memberId: mariaId,
         principalPesos: 500,
-        termMonths: 1,
-        issuedOn: addDays(today, -200),
+        termMonths: 5,
+        issuedOn: addDays(today, -600),
         purpose: 'Report aging B',
         exceptionReason: 'Smoke exception: report aging scenario',
         idempotencyKey: 'loan-report-b',
@@ -1287,21 +1312,21 @@ async function main() {
     assert.equal(st30.income.totalIncomeCentavos, 1250000);
     assert.equal(st30.expenses.totalCentavos, 0);
     assert.deepEqual(st30.expenses.byCategory, []);
-    assert.equal(st30.patronageDistributedCentavos, 0);
+    assert.equal(st30.patronageDistributedCentavos, 20000, 'auto patronage from L-0001 payoff');
     assert.equal(st30.surplusBeforePatronageCentavos, 1250000);
-    assert.equal(st30.netResultAfterDistributionCentavos, 1250000);
-    assert.equal(st30.totalExpensesAndDistributionCentavos, 0);
+    assert.equal(st30.netResultAfterDistributionCentavos, 1230000);
+    assert.equal(st30.totalExpensesAndDistributionCentavos, 20000);
 
     // Statement of financial position as of today.
-    assert.equal(st30.position.cashOnHandCentavos, 1095000);
+    assert.equal(st30.position.cashOnHandCentavos, 1075000);
     assert.equal(st30.position.loansReceivableCentavos, 150000);
     assert.equal(st30.position.otherCollectiblesCentavos, 5000);
     assert.equal(st30.position.collectiblesAndReceivablesCentavos, 155000);
-    assert.equal(st30.position.totalAssetsCentavos, 1250000);
+    assert.equal(st30.position.totalAssetsCentavos, 1230000);
     assert.equal(st30.position.beginningCapitalCentavos, 0);
     assert.equal(st30.position.capitalAdditionsCentavos, 0);
-    assert.equal(st30.position.netResultCentavos, 1250000);
-    assert.equal(st30.position.endingFundBalanceCentavos, 1250000);
+    assert.equal(st30.position.netResultCentavos, 1230000);
+    assert.equal(st30.position.endingFundBalanceCentavos, 1230000);
     assert.equal(st30.position.balanced, true, 'books balance');
 
     // Trial balance: assets first, then income, debits = credits.
@@ -1314,9 +1339,10 @@ async function main() {
         ],
       ),
       [
-        ['CASH_ON_HAND', 1095000, 0],
+        ['CASH_ON_HAND', 1075000, 0],
         ['LOANS_RECEIVABLE', 150000, 0],
         ['COLLECTIBLES', 5000, 0],
+        ['PATRONAGE_DISTRIBUTED', 20000, 0],
         ['MONTHLY_DUES_INCOME', 0, 1205000],
         ['INTEREST_INCOME', 0, 40000],
         ['MEMBERSHIP_FEE_INCOME', 0, 5000],
@@ -1406,9 +1432,9 @@ async function main() {
     assert.ok(r.text.includes('Statement of Income') && r.text.includes('Monthly Dues'));
     assert.ok(r.text.includes('Membership Fee') && r.text.includes('50.00'));
     assert.ok(r.text.includes('TOTAL INCOME') && r.text.includes('12500.00'));
-    assert.ok(r.text.includes('Cash on Hand') && r.text.includes('10950.00'));
-    assert.ok(r.text.includes('TOTAL ASSETS') && r.text.includes('12500.00'));
-    assert.ok(r.text.includes('ENDING FUND BALANCE') && r.text.includes('12500.00'));
+    assert.ok(r.text.includes('Cash on Hand') && r.text.includes('10750.00'));
+    assert.ok(r.text.includes('TOTAL ASSETS') && r.text.includes('12300.00'));
+    assert.ok(r.text.includes('ENDING FUND BALANCE') && r.text.includes('12300.00'));
     assert.ok(r.text.includes('Books balanced') && r.text.includes('YES'));
     assert.ok(r.text.includes('Trial Balance') && r.text.includes('Debit = Credit'));
     ok('financial statements CSV downloads with paper-style statements and trial balance');
@@ -1573,7 +1599,7 @@ async function main() {
     assert.equal(r.json.contribution.memberId, null);
     assert.equal(r.json.contribution.payerName, 'Barangay donors');
     assert.equal(r.json.contribution.note, 'Smoke donation');
-    assert.equal(r.json.availableFundsCentavos, 1105000, 'cash grew by ₱100');
+    assert.equal(r.json.availableFundsCentavos, 1085000, 'cash grew by ₱100');
     r = await call('/api/contributions?limit=200', { cookie: auditorCookie });
     assert.equal(r.status, 200);
     const donationRow = r.json.contributions.find(
@@ -1644,7 +1670,8 @@ async function main() {
     });
     assert.equal(r.status, 201, 'patronage recorded');
     const distribution = r.json.distribution;
-    assert.equal(distribution.distributionNo, 'PAT-0001');
+    assert.equal(distribution.distributionNo, 'PAT-0002', 'auto payoff payout consumed PAT-0001');
+    assert.equal(distribution.source, 'manual');
     assert.equal(distribution.memberNo, 'M-0002');
     assert.equal(distribution.memberName, 'Maria Santos');
     assert.equal(distribution.amountCentavos, 15000);
@@ -1658,9 +1685,13 @@ async function main() {
     assert.equal(r.status, 409, 'duplicate patronage blocked (409)');
     r = await call('/api/patronage?limit=200', { cookie: auditorCookie });
     assert.equal(r.status, 200);
-    assert.equal(r.json.distributions.length, 1);
-    assert.equal(r.json.distributions[0].distributionNo, 'PAT-0001');
-    ok('patronage distribution recorded (PAT-0001), duplicate blocked, auditor can list');
+    assert.equal(r.json.distributions.length, 2);
+    const manualPatronage = r.json.distributions.find(
+      (d: { id: string }) => d.id === distribution.id,
+    );
+    assert.ok(manualPatronage, 'manual patronage appears in list');
+    assert.equal(manualPatronage.distributionNo, 'PAT-0002');
+    ok('patronage distribution recorded (PAT-0002), duplicate blocked, auditor can list');
 
     // Collectibles: charge Dr COLLECTIBLES / Cr income account; payment Dr CASH / Cr COLLECTIBLES.
     r = await call('/api/collectibles', {
@@ -1824,7 +1855,7 @@ async function main() {
       'collectible.payment': 2,
       'expense.create': 1,
       'fund.opening': 1,
-      'patronage.create': 1,
+      'patronage.create': 2,
     });
     const newEntryTypes = await sql.query(
       `SELECT entry_type, count(*)::int AS n FROM journal_entries
@@ -1841,7 +1872,7 @@ async function main() {
         collectible_payment: 2,
         expense: 1,
         opening_balance: 1,
-        patronage_distribution: 1,
+        patronage_distribution: 2,
       },
     );
     ok('new money writes are audited and post their double-entry journal types');
@@ -1865,21 +1896,21 @@ async function main() {
     assert.equal(fin.income.totalIncomeCentavos, 1300000);
     assert.equal(fin.expenses.totalCentavos, 25000);
     assert.deepEqual(fin.expenses.byCategory, [{ category: 'Utilities', amountCentavos: 25000 }]);
-    assert.equal(fin.patronageDistributedCentavos, 15000);
+    assert.equal(fin.patronageDistributedCentavos, 35000);
     assert.equal(fin.surplusBeforePatronageCentavos, 1275000);
-    assert.equal(fin.totalExpensesAndDistributionCentavos, 40000);
-    assert.equal(fin.netResultAfterDistributionCentavos, 1260000);
+    assert.equal(fin.totalExpensesAndDistributionCentavos, 60000);
+    assert.equal(fin.netResultAfterDistributionCentavos, 1240000);
 
     assert.deepEqual(fin.position, {
-      cashOnHandCentavos: 1605000,
+      cashOnHandCentavos: 1585000,
       loansReceivableCentavos: 150000,
       otherCollectiblesCentavos: 30000,
       collectiblesAndReceivablesCentavos: 180000,
-      totalAssetsCentavos: 1785000,
+      totalAssetsCentavos: 1765000,
       beginningCapitalCentavos: 525000,
-      netResultCentavos: 1260000,
+      netResultCentavos: 1240000,
       capitalAdditionsCentavos: 0,
-      endingFundBalanceCentavos: 1785000,
+      endingFundBalanceCentavos: 1765000,
       balanced: true,
     });
 
@@ -1892,11 +1923,11 @@ async function main() {
         ],
       ),
       [
-        ['CASH_ON_HAND', 1605000, 0],
+        ['CASH_ON_HAND', 1585000, 0],
         ['LOANS_RECEIVABLE', 150000, 0],
         ['COLLECTIBLES', 30000, 0],
         ['EXPENSES', 25000, 0],
-        ['PATRONAGE_DISTRIBUTED', 15000, 0],
+        ['PATRONAGE_DISTRIBUTED', 35000, 0],
         ['BEGINNING_CAPITAL', 0, 525000],
         ['DONATIONS_INCOME', 0, 10000],
         ['MONTHLY_DUES_INCOME', 0, 1245000],
@@ -1925,11 +1956,11 @@ async function main() {
     assert.ok(r.text.includes('Membership Fee') && r.text.includes('50.00'));
     assert.ok(r.text.includes('TOTAL INCOME') && r.text.includes('13000.00'));
     assert.ok(r.text.includes('- Utilities') && r.text.includes('250.00'));
-    assert.ok(r.text.includes('Patronage Distributed to Members') && r.text.includes('150.00'));
-    assert.ok(r.text.includes('TOTAL EXPENSES AND DISTRIBUTION') && r.text.includes('400.00'));
-    assert.ok(r.text.includes('Net Surplus After Distribution') && r.text.includes('12600.00'));
-    assert.ok(r.text.includes('TOTAL ASSETS') && r.text.includes('17850.00'));
-    assert.ok(r.text.includes('ENDING FUND BALANCE') && r.text.includes('17850.00'));
+    assert.ok(r.text.includes('Patronage Distributed to Members') && r.text.includes('350.00'));
+    assert.ok(r.text.includes('TOTAL EXPENSES AND DISTRIBUTION') && r.text.includes('600.00'));
+    assert.ok(r.text.includes('Net Surplus After Distribution') && r.text.includes('12400.00'));
+    assert.ok(r.text.includes('TOTAL ASSETS') && r.text.includes('17650.00'));
+    assert.ok(r.text.includes('ENDING FUND BALANCE') && r.text.includes('17650.00'));
     assert.ok(r.text.includes('Debit = Credit'));
     assert.ok(r.text.includes('18250.00'));
     assert.ok(r.text.includes('Books balanced'));
@@ -2189,7 +2220,7 @@ async function main() {
     const validLoanBody = {
       memberId: mariaId,
       loanAmountPesos: 5000,
-      termMonths: 6,
+      termMonths: 10,
       purpose: 'Working capital',
       remarks: 'Urgent',
       requestDate: today,
@@ -2212,6 +2243,7 @@ async function main() {
       ['missing term', { ...validLoanBody, termMonths: '' }],
       ['zero term', { ...validLoanBody, termMonths: 0 }],
       ['term too long', { ...validLoanBody, termMonths: 61 }],
+      ['non-multiple term', { ...validLoanBody, termMonths: 4 }],
       ['missing purpose', { ...validLoanBody, purpose: '' }],
       ['zero amount', { ...validLoanBody, loanAmountPesos: 0 }],
       ['negative amount', { ...validLoanBody, loanAmountPesos: -5 }],
@@ -2245,7 +2277,7 @@ async function main() {
     assert.equal(secretaryRequest.requesterName, 'Secretary Test');
     assert.equal(secretaryRequest.requesterRole, 'secretary');
     assert.equal(secretaryRequest.memberId, mariaId);
-    assert.equal(secretaryRequest.termMonths, 6);
+    assert.equal(secretaryRequest.termMonths, 10);
     assert.equal(secretaryRequest.loanAmountCentavos, 500000);
     assert.equal(secretaryRequest.purpose, 'Working capital');
     assert.equal(secretaryRequest.remarks, 'Urgent');
@@ -2617,7 +2649,7 @@ async function main() {
     r = await call('/api/loan-requests', {
       method: 'POST',
       cookie: treasurer2Cookie,
-      body: { ...validLoanBody, loanAmountPesos: 1000, termMonths: 1, purpose: 'Request issuance test' },
+      body: { ...validLoanBody, loanAmountPesos: 1000, termMonths: 5, purpose: 'Request issuance test' },
     });
     assert.equal(r.status, 201, 'treasurer files issuance request');
     const issueRequest = r.json.request;
@@ -2635,7 +2667,7 @@ async function main() {
       body: {
         memberId: mariaId,
         principalPesos: 1000,
-        termMonths: 1,
+        termMonths: 5,
         issuedOn: today,
         purpose: 'Request issuance test',
         loanRequestId: issueRequest.id,
@@ -2661,7 +2693,7 @@ async function main() {
       body: {
         memberId: mariaId,
         principalPesos: 1000,
-        termMonths: 1,
+        termMonths: 5,
         issuedOn: today,
         purpose: 'Request issuance test',
         loanRequestId: issueRequest.id,
@@ -2677,7 +2709,7 @@ async function main() {
       body: {
         memberId: mariaId,
         principalPesos: 1000,
-        termMonths: 1,
+        termMonths: 5,
         issuedOn: today,
         purpose: 'President issue attempt',
         loanRequestId: issueRequest.id,
@@ -2692,7 +2724,7 @@ async function main() {
       body: {
         memberId: mariaId,
         principalPesos: 1000,
-        termMonths: 1,
+        termMonths: 5,
         issuedOn: today,
         purpose: 'Super admin issue attempt',
         loanRequestId: issueRequest.id,
@@ -2704,7 +2736,7 @@ async function main() {
     r = await call('/api/loan-requests', {
       method: 'POST',
       cookie: treasurer2Cookie,
-      body: { ...validLoanBody, loanAmountPesos: 3000, termMonths: 4, purpose: 'Mismatch test' },
+      body: { ...validLoanBody, loanAmountPesos: 3000, termMonths: 5, purpose: 'Mismatch test' },
     });
     assert.equal(r.status, 201, 'treasurer files mismatch request');
     const mismatchRequest = r.json.request;
@@ -2721,7 +2753,7 @@ async function main() {
       body: {
         memberId: mariaId,
         principalPesos: 3001,
-        termMonths: 4,
+        termMonths: 5,
         issuedOn: today,
         purpose: 'Mismatch test',
         loanRequestId: mismatchRequest.id,
@@ -2736,7 +2768,7 @@ async function main() {
       body: {
         memberId: mariaId,
         principalPesos: 3000,
-        termMonths: 5,
+        termMonths: 10,
         issuedOn: today,
         purpose: 'Mismatch test',
         loanRequestId: mismatchRequest.id,
@@ -2752,7 +2784,7 @@ async function main() {
       body: {
         memberId: mariaId,
         principalPesos: 1000,
-        termMonths: 1,
+        termMonths: 5,
         issuedOn: today,
         purpose: 'No exception reason',
       },
@@ -2765,7 +2797,7 @@ async function main() {
       body: {
         memberId: mariaId,
         principalPesos: 500,
-        termMonths: 1,
+        termMonths: 5,
         issuedOn: today,
         purpose: 'Exception loan',
         exceptionReason: 'Member needed cash for a school fee',

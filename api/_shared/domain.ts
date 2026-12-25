@@ -391,17 +391,25 @@ export interface Expense {
   createdAt: string;
 }
 
+export type PatronageSource = 'manual' | 'loan_completion';
+
 export interface PatronageDistribution {
   id: string;
   distributionNo: string;
   memberId: string;
   memberNo?: string;
   memberName?: string;
+  loanId: string | null;
+  loanNo?: string | null;
+  source: PatronageSource;
   amountCentavos: number;
   distributedOn: string;
   method: PaymentMethod;
   reference: string | null;
   note: string | null;
+  patronageRatePct: number | null;
+  interestBaseCentavos: number | null;
+  onTime: boolean | null;
   journalEntryId: string;
   distributedBy: string;
   distributedByName?: string;

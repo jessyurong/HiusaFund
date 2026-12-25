@@ -3,6 +3,13 @@
 
 import { addDays, addMonths, monthsBetween } from './dates';
 
+/** Loan installments are due every 5 months, and terms are multiples of 5 months. */
+export const LOAN_INSTALLMENT_INTERVAL_MONTHS = 5;
+
+/** Cash patronage refund rates based on repayment timing. */
+export const PATRONAGE_ON_TIME_RATE_PCT = 50;
+export const PATRONAGE_LATE_RATE_PCT = 25;
+
 export interface ScheduleInput {
   principalCentavos: number;
   interestCentavos: number;
@@ -101,6 +108,33 @@ export function computeFlatInterestCentavos(
   return Math.round((principalCentavos * rateMilli) / 100_000);
 }
 
+export function isValidLoanTermMonths(termMonths: number): boolean {
+  return (
+    Number.isInteger(termMonths) &&
+    termMonths > 0 &&
+    termMonths % LOAN_INSTALLMENT_INTERVAL_MONTHS === 0
+  );
+}
+
+/** Patronage rate: 50% if fully paid before due date, 25% if paid on/after. */
+export function patronageRatePct(onTime: boolean): number {
+  return onTime ? PATRONAGE_ON_TIME_RATE_PCT : PATRONAGE_LATE_RATE_PCT;
+}
+
+/** Only a settlement strictly before the due date earns the on-time rate. */
+export function isPatronageOnTime(settledOn: string, dueOn: string): boolean {
+  return settledOn < dueOn;
+}
+
+/** Cash patronage refund in integer centavos from the loan's total interest. */
+export function computePatronageCentavos(interestCentavos: number, onTime: boolean): number {
+  if (!Number.isInteger(interestCentavos) || interestCentavos < 0) {
+    throw new Error('Interest must be a non-negative integer in centavos.');
+  }
+  const rateMilli = Math.round(patronageRatePct(onTime) * 1000);
+  return Math.round((interestCentavos * rateMilli) / 100_000);
+}
+
 /**
  * Compute overdue penalty for an unpaid amount across whole overdue months.
  */
@@ -160,20 +194,23 @@ export function splitCentavosEvenly(total: number, parts: number): number[] {
   return Array.from({ length: parts }, (_, i) => (i === parts - 1 ? base + remainder : base));
 }
 
-/** Build the equal-installment repayment schedule with Manila due dates. */
+/** Build the installment schedule due every 5 months, with Manila due dates. */
 export function buildInstallmentSchedule(input: ScheduleInput): ScheduledInstallment[] {
   const { principalCentavos, interestCentavos, termMonths, issuedOn } = input;
-  if (!Number.isInteger(termMonths) || termMonths <= 0) {
-    throw new Error('Term months must be a positive integer.');
+  if (!isValidLoanTermMonths(termMonths)) {
+    throw new Error(
+      `Term months must be a positive multiple of ${LOAN_INSTALLMENT_INTERVAL_MONTHS}.`,
+    );
   }
-  const principals = splitCentavosEvenly(principalCentavos, termMonths);
-  const interests = splitCentavosEvenly(interestCentavos, termMonths);
+  const installmentCount = termMonths / LOAN_INSTALLMENT_INTERVAL_MONTHS;
+  const principals = splitCentavosEvenly(principalCentavos, installmentCount);
+  const interests = splitCentavosEvenly(interestCentavos, installmentCount);
 
-  return Array.from({ length: termMonths }, (_, i) => {
+  return Array.from({ length: installmentCount }, (_, i) => {
     const installmentNo = i + 1;
     return {
       installmentNo,
-      dueOn: addMonths(issuedOn, installmentNo),
+      dueOn: addMonths(issuedOn, installmentNo * LOAN_INSTALLMENT_INTERVAL_MONTHS),
       principalCentavos: principals[i],
       interestCentavos: interests[i],
     };

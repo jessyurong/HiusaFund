@@ -6,10 +6,14 @@ import {
   checkLoanEligibility,
   computeFlatInterestCentavos,
   computeLoanBalances,
+  computePatronageCentavos,
   computePenaltyCentavos,
   evaluateSchedule,
   assessSchedulePenalties,
   isBalancedJournal,
+  isPatronageOnTime,
+  isValidLoanTermMonths,
+  patronageRatePct,
   splitCentavosEvenly,
 } from '../api/_shared/finance';
 import { formatCentavos, pesosToCentavos, wholePesosToCentavos } from '../api/_shared/money';
@@ -60,10 +64,36 @@ describe('interest and penalty calculations', () => {
     assert.equal(computeFlatInterestCentavos(0, 5), 0);
   });
 
-  it('rejects negative principal or interest rate', () => {
+  it('rejects invalid principal or interest rate', () => {
     assert.throws(() => computeFlatInterestCentavos(-100, 5));
     assert.throws(() => computeFlatInterestCentavos(1000, -1));
     assert.throws(() => computeFlatInterestCentavos(100.5, 5));
+  });
+
+  it('computes patronage cash refund from interest at 50% before due and 25% on/after', () => {
+    assert.equal(computePatronageCentavos(25000, true), 12500);
+    assert.equal(computePatronageCentavos(25000, false), 6250);
+    assert.equal(computePatronageCentavos(0, true), 0);
+    assert.equal(patronageRatePct(true), 50);
+    assert.equal(patronageRatePct(false), 25);
+    assert.throws(() => computePatronageCentavos(-1, true));
+    assert.throws(() => computePatronageCentavos(100.5, false));
+  });
+
+  it('treats only payments strictly before the due date as on time', () => {
+    assert.equal(isPatronageOnTime('2026-09-30', '2026-10-01'), true);
+    assert.equal(isPatronageOnTime('2026-10-01', '2026-10-01'), false);
+    assert.equal(isPatronageOnTime('2026-10-02', '2026-10-01'), false);
+  });
+
+  it('validates loan terms as multiples of 5 months', () => {
+    assert.equal(isValidLoanTermMonths(5), true);
+    assert.equal(isValidLoanTermMonths(10), true);
+    assert.equal(isValidLoanTermMonths(60), true);
+    assert.equal(isValidLoanTermMonths(3), false);
+    assert.equal(isValidLoanTermMonths(12), false);
+    assert.equal(isValidLoanTermMonths(0), false);
+    assert.equal(isValidLoanTermMonths(-5), false);
   });
 
   it('computes overdue penalty across whole overdue months', () => {
@@ -142,18 +172,18 @@ describe('splitCentavosEvenly and buildInstallmentSchedule', () => {
     assert.deepEqual(splitCentavosEvenly(1, 3), [0, 0, 1]);
   });
 
-  it('builds schedule with exact principal and interest sums and clamped dates', () => {
+  it('builds a schedule every 5 months with exact principal and interest sums', () => {
     const schedule = buildInstallmentSchedule({
       principalCentavos: 500000,
       interestCentavos: 25000,
-      termMonths: 3,
+      termMonths: 15,
       issuedOn: '2026-01-31',
     });
 
     assert.equal(schedule.length, 3);
-    assert.equal(schedule[0].dueOn, '2026-02-28'); // clamped for non-leap Feb
-    assert.equal(schedule[1].dueOn, '2026-03-31');
-    assert.equal(schedule[2].dueOn, '2026-04-30');
+    assert.equal(schedule[0].dueOn, '2026-06-30');
+    assert.equal(schedule[1].dueOn, '2026-11-30');
+    assert.equal(schedule[2].dueOn, '2027-04-30');
 
     const totalPrincipal = schedule.reduce((s, x) => s + x.principalCentavos, 0);
     const totalInterest = schedule.reduce((s, x) => s + x.interestCentavos, 0);
@@ -167,11 +197,24 @@ describe('splitCentavosEvenly and buildInstallmentSchedule', () => {
     const schedule = buildInstallmentSchedule({
       principalCentavos: 200000,
       interestCentavos: 10000,
-      termMonths: 2,
-      issuedOn: '2024-01-31',
+      termMonths: 10,
+      issuedOn: '2023-09-30',
     });
     assert.equal(schedule[0].dueOn, '2024-02-29');
-    assert.equal(schedule[1].dueOn, '2024-03-31');
+    assert.equal(schedule[1].dueOn, '2024-07-30');
+  });
+
+  it('rejects terms that are not multiples of 5 months', () => {
+    assert.throws(
+      () =>
+        buildInstallmentSchedule({
+          principalCentavos: 100000,
+          interestCentavos: 5000,
+          termMonths: 3,
+          issuedOn: '2026-01-01',
+        }),
+      /multiple of 5/,
+    );
   });
 });
 

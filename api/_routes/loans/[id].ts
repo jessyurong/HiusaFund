@@ -76,6 +76,21 @@ interface PaymentJoinRow {
   created_at: Date | string;
 }
 
+interface LoanPatronageRow {
+  distribution_no: string;
+  amount_centavos: number;
+  distributed_on: string;
+  method: PaymentMethod;
+  reference: string | null;
+  note: string | null;
+  source: 'manual' | 'loan_completion';
+  patronage_rate_pct: number | null;
+  interest_base_centavos: number | null;
+  on_time: boolean | null;
+  voided_at: Date | string | null;
+  created_at: Date | string;
+}
+
 function toIso(v: Date | string): string {
   return v instanceof Date ? v.toISOString() : String(v);
 }
@@ -114,6 +129,16 @@ export default handler(async (req: VercelRequest, res: VercelResponse) => {
        JOIN users u ON u.id = p.received_by
       WHERE p.loan_id = $1
       ORDER BY p.received_on DESC, p.created_at DESC`,
+    [id],
+  );
+
+  const patronageRes = await pool.query<LoanPatronageRow>(
+    `SELECT distribution_no, amount_centavos, distributed_on, method, reference, note,
+            source, patronage_rate_pct, interest_base_centavos, on_time, voided_at, created_at
+       FROM patronage_distributions
+      WHERE loan_id = $1
+      ORDER BY created_at DESC
+      LIMIT 1`,
     [id],
   );
 
@@ -237,5 +262,27 @@ export default handler(async (req: VercelRequest, res: VercelResponse) => {
     createdAt: toIso(p.created_at),
   }));
 
-  json(res, 200, { loan, schedule, payments, audit: auditRes.rows.map(mapAudit) });
+  const patronageRow = patronageRes.rows[0] ?? null;
+  const patronage = patronageRow
+    ? {
+        distributionNo: patronageRow.distribution_no,
+        amountCentavos: Number(patronageRow.amount_centavos),
+        distributedOn: patronageRow.distributed_on,
+        method: patronageRow.method,
+        reference: patronageRow.reference,
+        note: patronageRow.note,
+        source: patronageRow.source,
+        patronageRatePct:
+          patronageRow.patronage_rate_pct === null ? null : Number(patronageRow.patronage_rate_pct),
+        interestBaseCentavos:
+          patronageRow.interest_base_centavos === null
+            ? null
+            : Number(patronageRow.interest_base_centavos),
+        onTime: patronageRow.on_time,
+        voidedAt: patronageRow.voided_at ? toIso(patronageRow.voided_at) : null,
+        createdAt: toIso(patronageRow.created_at),
+      }
+    : null;
+
+  json(res, 200, { loan, schedule, payments, patronage, audit: auditRes.rows.map(mapAudit) });
 });

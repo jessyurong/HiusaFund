@@ -16,7 +16,7 @@ import {
 
 test('president role and loan request statuses/constants are defined', () => {
   assert.ok(ROLE_VALUES.includes('president'));
-  assert.deepEqual(LOAN_REQUEST_STATUS_VALUES, ['PENDING', 'APPROVED', 'REJECTED']);
+  assert.deepEqual(LOAN_REQUEST_STATUS_VALUES, ['PENDING', 'APPROVED', 'REJECTED', 'FULFILLED']);
   assert.deepEqual(LOAN_REQUEST_CREATE_ROLES, ['treasurer', 'secretary', 'president']);
   assert.deepEqual(LOAN_REQUEST_REVIEW_ROLES, ['president', 'super_admin']);
   assert.deepEqual(LOAN_REQUEST_ACCESS_ROLES, [

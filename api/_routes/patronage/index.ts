@@ -25,11 +25,17 @@ interface PatronageRow {
   member_id: string;
   member_no: string;
   member_name: string;
+  loan_id: string | null;
+  loan_no: string | null;
+  source: PatronageDistribution['source'];
   amount_centavos: number;
   distributed_on: string;
   method: PaymentMethod;
   reference: string | null;
   note: string | null;
+  patronage_rate_pct: number | null;
+  interest_base_centavos: number | null;
+  on_time: boolean | null;
   journal_entry_id: string;
   distributed_by: string;
   distributed_by_name: string;
@@ -49,11 +55,23 @@ function mapDistribution(row: PatronageRow): PatronageDistribution {
     memberId: row.member_id,
     memberNo: row.member_no,
     memberName: row.member_name,
+    loanId: row.loan_id,
+    loanNo: row.loan_no,
+    source: row.source,
     amountCentavos: Number(row.amount_centavos),
     distributedOn: row.distributed_on,
     method: row.method,
     reference: row.reference,
     note: row.note,
+    patronageRatePct:
+      row.patronage_rate_pct === null || row.patronage_rate_pct === undefined
+        ? null
+        : Number(row.patronage_rate_pct),
+    interestBaseCentavos:
+      row.interest_base_centavos === null || row.interest_base_centavos === undefined
+        ? null
+        : Number(row.interest_base_centavos),
+    onTime: row.on_time,
     journalEntryId: row.journal_entry_id,
     distributedBy: row.distributed_by,
     distributedByName: row.distributed_by_name,
@@ -78,11 +96,14 @@ async function listPatronage(req: VercelRequest, res: VercelResponse): Promise<v
   const limit = parseLimit(req.query.limit, 100, 200);
   const { rows } = await pool.query<PatronageRow>(
     `SELECT p.id, p.distribution_no, p.member_id, m.member_no, m.full_name AS member_name,
+            p.loan_id, l.loan_no, p.source,
             p.amount_centavos, p.distributed_on, p.method, p.reference, p.note,
+            p.patronage_rate_pct, p.interest_base_centavos, p.on_time,
             p.journal_entry_id, p.distributed_by, u.display_name AS distributed_by_name,
             p.voided_at, p.void_reason, p.created_at
        FROM patronage_distributions p
        JOIN members m ON m.id = p.member_id
+       LEFT JOIN loans l ON l.id = p.loan_id
        JOIN users u ON u.id = p.distributed_by
       ORDER BY p.distributed_on DESC, p.created_at DESC
       LIMIT $1`,
@@ -151,7 +172,10 @@ async function createPatronage(req: VercelRequest, res: VercelResponse): Promise
          RETURNING id, distribution_no, member_id, amount_centavos, distributed_on, method,
                    reference, note, journal_entry_id, distributed_by, voided_at, void_reason,
                    created_at, $11::text AS member_no, $12::text AS member_name,
-                   $13::text AS distributed_by_name`,
+                   $13::text AS distributed_by_name,
+                   NULL::uuid AS loan_id, NULL::text AS loan_no, 'manual'::text AS source,
+                   NULL::numeric AS patronage_rate_pct,
+                   NULL::bigint AS interest_base_centavos, NULL::boolean AS on_time`,
         [
           distributionNo,
           memberId,

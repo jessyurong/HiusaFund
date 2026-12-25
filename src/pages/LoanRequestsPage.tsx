@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { formatDate, formatDateTime } from '../lib/format';
 import { formatCentavos } from '../../api/_shared/money';
 import { manilaToday } from '../../api/_shared/dates';
+import { LOAN_INSTALLMENT_INTERVAL_MONTHS } from '../../api/_shared/finance';
 import {
   canAccessLoanRequests,
   canCreateLoanRequest,
@@ -319,6 +320,9 @@ function LoanRequestsWorkspace({ user }: { user: User }) {
                       <span>
                         <span className="loan-request-meta-label">Term</span>{' '}
                         {request.termMonths} month{request.termMonths === 1 ? '' : 's'}
+                        {request.termMonths % LOAN_INSTALLMENT_INTERVAL_MONTHS === 0
+                          ? ' · every 5 months'
+                          : ''}
                       </span>
                       <span>
                         <span className="loan-request-meta-label">Filed by</span>{' '}
@@ -482,8 +486,13 @@ function CreateRequestModal({
       setError('Loan amount must be greater than zero with up to 2 decimal places.');
       return;
     }
-    if (!/^\d+$/.test(term) || Number(term) < 1 || Number(term) > 60) {
-      setError('Term must be a whole number of months between 1 and 60.');
+    if (
+      !/^\d+$/.test(term) ||
+      Number(term) < LOAN_INSTALLMENT_INTERVAL_MONTHS ||
+      Number(term) > 60 ||
+      Number(term) % LOAN_INSTALLMENT_INTERVAL_MONTHS !== 0
+    ) {
+      setError('Term must be a multiple of 5 months (5, 10, 15, ... up to 60).');
       return;
     }
     if (!cleanPurpose) {
@@ -572,14 +581,17 @@ function CreateRequestModal({
           <label className="field">
             <span>Term (months) *</span>
             <input
-              type="text"
+              type="number"
               inputMode="numeric"
+              min={LOAN_INSTALLMENT_INTERVAL_MONTHS}
+              max="60"
+              step={LOAN_INSTALLMENT_INTERVAL_MONTHS}
               value={termMonths}
               onChange={(e) => setTermMonths(e.target.value)}
-              maxLength={2}
-              placeholder="e.g. 6"
+              placeholder="e.g. 10"
               required
             />
+            <span className="muted">Multiple of 5 — payments due every 5 months.</span>
           </label>
         </div>
 

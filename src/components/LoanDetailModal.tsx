@@ -3,9 +3,25 @@ import { api, ApiError } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { formatDate, formatDateTime } from '../lib/format';
 import { formatCentavos } from '../../api/_shared/money';
+import { computePatronageCentavos } from '../../api/_shared/finance';
 import { canManageFinances, type Loan, type LoanScheduleItem, type Payment, type PaymentReceipt } from '../../api/_shared/domain';
 import Modal from './Modal';
 import Spinner from './Spinner';
+
+interface LoanPatronage {
+  distributionNo: string;
+  amountCentavos: number;
+  distributedOn: string;
+  method: string;
+  reference: string | null;
+  note: string | null;
+  source: 'manual' | 'loan_completion';
+  patronageRatePct: number | null;
+  interestBaseCentavos: number | null;
+  onTime: boolean | null;
+  voidedAt: string | null;
+  createdAt: string;
+}
 
 interface Props {
   loanId: string;
@@ -26,6 +42,7 @@ export default function LoanDetailModal({
   const [loan, setLoan] = useState<Loan | null>(null);
   const [schedule, setSchedule] = useState<LoanScheduleItem[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
+  const [patronage, setPatronage] = useState<LoanPatronage | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [receiptBusy, setReceiptBusy] = useState<string | null>(null);
@@ -40,11 +57,13 @@ export default function LoanDetailModal({
         loan: Loan;
         schedule: LoanScheduleItem[];
         payments: Payment[];
+        patronage: LoanPatronage | null;
       }>(`/api/loans/${loanId}`);
       if (seq !== requestSeq.current) return;
       setLoan(data.loan);
       setSchedule(data.schedule);
       setPayments(data.payments);
+      setPatronage(data.patronage ?? null);
       setError(null);
     } catch (err) {
       if (seq !== requestSeq.current) return;
@@ -165,6 +184,44 @@ export default function LoanDetailModal({
               {loan.issuedByName ?? '—'}
               {loan.issuedAt ? ` · ${formatDateTime(loan.issuedAt)}` : ''}
             </dd>
+            <dt>Patronage</dt>
+            <dd>
+              {patronage ? (
+                <>
+                  <strong>{formatCentavos(patronage.amountCentavos)} cash</strong>
+                  {patronage.patronageRatePct !== null
+                    ? ` (${patronage.patronageRatePct}% of ${formatCentavos(patronage.interestBaseCentavos ?? 0)} interest)`
+                    : ''}
+                  {' · '}
+                  {patronage.onTime === null
+                    ? 'Manual distribution'
+                    : patronage.onTime
+                      ? 'Paid before due date'
+                      : 'Paid on/after due date'}
+                  {' · '}
+                  {formatDate(patronage.distributedOn)}
+                  <br />
+                  <span className="muted">
+                    {patronage.distributionNo}
+                    {patronage.reference ? ` · ${patronage.reference}` : ''}
+                  </span>
+                </>
+              ) : loan.interestCentavos > 0 ? (
+                loan.status === 'fully_paid' ? (
+                  <span className="muted">No patronage payout recorded for this loan.</span>
+                ) : (
+                  <span className="muted">
+                    Cash refund if fully paid before{' '}
+                    {loan.maturityOn ?? schedule[schedule.length - 1]?.dueOn ?? '—'}: 50% ={' '}
+                    {formatCentavos(computePatronageCentavos(loan.interestCentavos, true))} · on/after
+                    due date: 25% ={' '}
+                    {formatCentavos(computePatronageCentavos(loan.interestCentavos, false))}
+                  </span>
+                )
+              ) : (
+                <span className="muted">No interest — no patronage.</span>
+              )}
+            </dd>
           </dl>
 
           {canWrite && loan.status === 'active' && remaining > 0 ? (
@@ -178,7 +235,10 @@ export default function LoanDetailModal({
           ) : null}
 
           <div className="activity">
-            <h3>Installment schedule ({loan.termMonths} mo)</h3>
+            <h3>
+              Installment schedule ({schedule.length} payment{schedule.length === 1 ? '' : 's'} ·{' '}
+              {loan.termMonths} mo)
+            </h3>
             <div className="table-wrap">
               <table className="schedule-table">
                 <thead>

@@ -12,12 +12,16 @@ What it does:
 - **Members** — add, edit, deactivate/reactivate, search (name, member no, phone)
 - **Finances** — paper-aligned double-entry ledger with Income (donations,
   monthly dues, fundraising, interest, fees), Operating Expenses, Patronage
-  Distributed to Members, Collectibles / Receivables, and Opening Balance
+  Distributions / automatic cash patronage refunds to members, Collectibles /
+  Receivables, and Opening Balance
 - **Revolving fund** — record member contributions (cash / GCash / bank)
-- **Loans** — issue loans with flat interest, equal monthly installments and
-  attendance-based eligibility; every loan snapshots the settings used
+- **Loans** — issue loans with flat interest, equal installments due every 5
+  months (terms in multiples of 5 months) and attendance-based eligibility;
+  every loan snapshots the settings used
 - **Payments & receipts** — record repayments (penalty → interest → principal,
-  oldest installment first), printable receipt per payment
+  oldest installment first), printable receipt per payment; full payoff
+  automatically records a cash patronage refund of 50% of interest when paid
+  before the due date, or 25% when paid on/after the due date
 - **Attendance** — record monthly meetings and attendance; configurable rule for
   borrowing eligibility
 - **Reports** — paper-aligned financial statements (Statement of Income, Expenses
@@ -75,9 +79,20 @@ Roles (enforced server-side with 403): **super_admin** (everything + staff accou
 
 - **Flat interest** on the principal: `interest = principal × rate%`,
   computed at issuance and frozen on the loan.
-- **Equal monthly installments**: principal and interest are split evenly
-  across the term with integer centavos (the remainder lands on the last
-  installment); due dates are `issuedOn + 1..term months`.
+- **Equal installments every 5 months**: loan terms must be multiples of 5
+  months (5, 10, 15, ... up to 60). Principal and interest are split evenly
+  across the `term / 5` installments with integer centavos (the remainder lands
+  on the last installment); due dates are `issuedOn + 5, +10, ... term months`.
+- **Cash patronage refund on full payment**: when the final loan payment makes
+  a loan `fully_paid`, the system automatically records a cash patronage payout
+  for the borrower in the same transaction as the payment, journal and audit
+  row: **50% of total loan interest** if the full payment is received strictly
+  before the due/maturity date, or **25% of total loan interest** if received on
+  or after the due date (no grace days). The payout base is total loan interest
+  (excluding penalties), is posted as Dr `PATRONAGE_DISTRIBUTED` / Cr
+  `CASH_ON_HAND`, and is limited to one auto payout per loan via a unique
+  `loan_id` index. Manual patronage distributions remain available, and
+  existing active loans keep their stored schedules.
 - **Penalty** for late payment: per overdue month on the unpaid installment
   after the loan's snapshot `graceDays`.
 - **Eligibility**: the loan amount must fit the maximum loan and the available
@@ -296,18 +311,18 @@ and only super_admin can manage staff accounts.
 | `POST /api/contributions` | treasurer or super_admin only; category, optional member or payer name, note; Dr CASH / Cr income account |
 | `GET /api/expenses` | `?limit=` — list operating expenses |
 | `POST /api/expenses` | treasurer or super_admin only; category, description, amount, paid on, method, payee; Dr EXPENSES / Cr CASH |
-| `GET /api/patronage` | `?limit=` — list patronage distributions |
-| `POST /api/patronage` | treasurer or super_admin only; member, amount, distributed on, method; Dr PATRONAGE_DISTRIBUTED / Cr CASH |
+| `GET /api/patronage` | `?limit=` — list manual and automatic patronage distributions (with loan, source, rate, interest base and on-time fields) |
+| `POST /api/patronage` | treasurer or super_admin only; member, amount, distributed on, method; manual distribution, Dr PATRONAGE_DISTRIBUTED / Cr CASH |
 | `GET /api/collectibles` | `?limit=` — list collectibles with summary (outstanding, count, open) |
 | `POST /api/collectibles` | treasurer or super_admin only; member, category, description, amount, charged on; Dr COLLECTIBLES / Cr income account |
 | `POST /api/collectibles/pay` | treasurer or super_admin only; collectibleId, amount, received on, method; Dr CASH / Cr COLLECTIBLES; blocks overpayment |
 | `GET /api/fund/opening` | current opening balance (if any) |
 | `POST /api/fund/opening` | treasurer or super_admin only; cash, collectibles, date, note; recorded **once** (409 on second attempt) |
 | `GET /api/loans` | `?status=&search=&memberId=&overdue=1` — live balances + summary |
-| `POST /api/loans` | treasurer or super_admin only; validates eligibility, max loan, available funds; snapshots settings |
-| `GET /api/loans/:id` | loan + evaluated schedule + payments + recent audit |
+| `POST /api/loans` | treasurer or super_admin only; term must be a multiple of 5 months (5–60); validates eligibility, max loan, available funds; snapshots settings |
+| `GET /api/loans/:id` | loan + evaluated schedule + payments + linked patronage payout (if any) + recent audit |
 | `GET /api/payments` | `?loanId=` — list payments |
-| `POST /api/payments` | treasurer or super_admin only; allocates to oldest installments, updates balances, posts journal |
+| `POST /api/payments` | treasurer or super_admin only; allocates to oldest installments, updates balances, posts journal; a final payoff auto-records the 50% / 25% cash patronage refund |
 | `GET /api/payments/:id` | payment receipt with balance after payment |
 | `GET /api/attendance` | meetings list + eligibility rules |
 | `POST /api/attendance` | treasurer, secretary, or super_admin; create a meeting with attendance records |

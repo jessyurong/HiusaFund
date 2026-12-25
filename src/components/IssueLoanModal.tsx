@@ -88,6 +88,7 @@ export default function IssueLoanModal({
         <dt>Term</dt>
         <dd>
           {request.termMonths} month{request.termMonths === 1 ? '' : 's'}
+          {request.termMonths % 5 === 0 ? ' · payments every 5 months' : ''}
         </dd>
         <dt>Purpose</dt>
         <dd>{request.purpose}</dd>
