@@ -28,6 +28,7 @@ export default function IssueLoanModal({
   );
 
   async function submit() {
+    if (busy) return;
     setBusy(true);
     setError(null);
     try {
@@ -67,10 +68,22 @@ export default function IssueLoanModal({
       onClose={onClose}
       footer={
         <>
-          <button type="button" className="btn btn-ghost" onClick={onClose} disabled={busy}>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            aria-disabled={busy}
+            onClick={() => {
+              if (!busy) onClose();
+            }}
+          >
             Cancel
           </button>
-          <button type="button" className="btn btn-primary" onClick={submit} disabled={busy}>
+          <button
+            type="button"
+            className="btn btn-primary"
+            aria-disabled={busy}
+            onClick={() => void submit()}
+          >
             {busy ? 'Issuing…' : 'Issue loan'}
           </button>
         </>

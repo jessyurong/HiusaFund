@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { api, ApiError, downloadFile } from '../lib/api';
 import { formatDate } from '../lib/format';
 import { formatCentavos } from '../../api/_shared/money';
@@ -76,6 +76,7 @@ export default function ReportsPage() {
 
   const [from, setFrom] = useState(monthStart);
   const [to, setTo] = useState(today);
+  const rangeErrorId = useId();
 
   const [report, setReport] = useState<ReportsResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -237,11 +238,20 @@ export default function ReportsPage() {
               value={from}
               max={today}
               onChange={(e) => setFrom(e.target.value)}
+              aria-invalid={rangeError && (!from || from > to) ? true : undefined}
+              aria-describedby={rangeError ? rangeErrorId : undefined}
             />
           </label>
           <label className="field">
             <span>To</span>
-            <input type="date" value={to} max={today} onChange={(e) => setTo(e.target.value)} />
+            <input
+              type="date"
+              value={to}
+              max={today}
+              onChange={(e) => setTo(e.target.value)}
+              aria-invalid={rangeError && (!to || from > to) ? true : undefined}
+              aria-describedby={rangeError ? rangeErrorId : undefined}
+            />
           </label>
         </div>
         <div className="chips" role="group" aria-label="Quick periods">
@@ -271,7 +281,7 @@ export default function ReportsPage() {
           </button>
         </div>
         {rangeError ? (
-          <p className="report-range-error" role="alert">
+          <p id={rangeErrorId} className="report-range-error" role="alert">
             {rangeError}
           </p>
         ) : null}
@@ -328,7 +338,7 @@ export default function ReportsPage() {
               <button
                 type="button"
                 className="btn btn-ghost btn-sm"
-                disabled={exporting !== null}
+                aria-disabled={exporting !== null}
                 onClick={() => void handleExport('fund', periodExportPath('fund'))}
               >
                 {exportLabel('fund', 'Download financial statements CSV')}
@@ -567,7 +577,7 @@ export default function ReportsPage() {
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm"
-                  disabled={exporting !== null}
+                  aria-disabled={exporting !== null}
                   onClick={() => void handleExport('aging', periodExportPath('aging'))}
                 >
                   {exportLabel('aging', 'Export aging CSV')}
@@ -575,7 +585,8 @@ export default function ReportsPage() {
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm"
-                  disabled={exporting !== null || report.overdueLoans.length === 0}
+                  disabled={report.overdueLoans.length === 0}
+                  aria-disabled={exporting !== null}
                   onClick={() => void handleExport('overdue', periodExportPath('overdue'))}
                 >
                   {exportLabel('overdue', 'Export overdue list CSV')}
@@ -973,7 +984,7 @@ export default function ReportsPage() {
                   <button
                     type="button"
                     className="btn btn-ghost btn-sm"
-                    disabled={exporting !== null}
+                    aria-disabled={exporting !== null}
                     onClick={() =>
                       void handleExport(
                         'member',

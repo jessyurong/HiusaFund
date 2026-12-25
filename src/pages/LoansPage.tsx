@@ -185,8 +185,10 @@ export default function LoansPage() {
           <button
             type="button"
             className="btn btn-ghost btn-sm"
-            disabled={loading}
-            onClick={() => void loadLoans()}
+            aria-disabled={loading}
+            onClick={() => {
+              if (!loading) void loadLoans();
+            }}
           >
             Retry
           </button>
@@ -313,21 +315,18 @@ export default function LoansPage() {
                 loan.outstandingPenaltyCentavos;
             return (
               <li key={loan.id}>
-                <div
-                  className="member-card"
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => setDetailLoanId(loan.id)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      setDetailLoanId(loan.id);
-                    }
-                  }}
-                >
+                <div className="member-card member-card-interactive">
                   <div className="member-main">
                     <span className="m-no">{loan.loanNo}</span>
-                    <h3>{loan.memberName}</h3>
+                    <h3>
+                      <button
+                        type="button"
+                        className="member-card-open"
+                        onClick={() => setDetailLoanId(loan.id)}
+                      >
+                        {loan.memberName}
+                      </button>
+                    </h3>
                     <p className="m-meta">
                       {formatCentavos(loan.principalCentavos)} principal · {loan.interestRatePct}%
                       {' · '}
@@ -337,8 +336,8 @@ export default function LoansPage() {
                     {loan.loanRequestId ? (
                       <p className="m-meta">From request {loan.loanRequestNo ?? '—'}</p>
                     ) : loan.exceptionReason ? (
-                      <p className="m-meta" title={loan.exceptionReason}>
-                        Exception — no approved request
+                      <p className="m-meta">
+                        Exception — no approved request: {loan.exceptionReason}
                       </p>
                     ) : null}
                   </div>

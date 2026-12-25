@@ -98,8 +98,10 @@ export default function AttendancePage() {
           <button
             type="button"
             className="btn btn-primary"
-            onClick={() => setModal({ mode: 'create' })}
-            disabled={membersLoading}
+            onClick={() => {
+              if (!membersLoading) setModal({ mode: 'create' });
+            }}
+            aria-disabled={membersLoading}
           >
             + Record meeting
           </button>
@@ -137,8 +139,10 @@ export default function AttendancePage() {
           <button
             type="button"
             className="btn btn-ghost btn-sm"
-            disabled={loading}
-            onClick={() => void loadMeetings()}
+            aria-disabled={loading}
+            onClick={() => {
+              if (!loading) void loadMeetings();
+            }}
           >
             Retry
           </button>
@@ -151,8 +155,10 @@ export default function AttendancePage() {
           <button
             type="button"
             className="btn btn-ghost btn-sm"
-            disabled={membersLoading}
-            onClick={() => void loadMembers()}
+            aria-disabled={membersLoading}
+            onClick={() => {
+              if (!membersLoading) void loadMembers();
+            }}
           >
             Retry
           </button>
@@ -170,8 +176,10 @@ export default function AttendancePage() {
             <button
               type="button"
               className="btn btn-primary"
-              onClick={() => setModal({ mode: 'create' })}
-              disabled={membersLoading}
+              onClick={() => {
+                if (!membersLoading) setModal({ mode: 'create' });
+              }}
+              aria-disabled={membersLoading}
             >
               + Record the first meeting
             </button>
@@ -199,8 +207,10 @@ export default function AttendancePage() {
                     <button
                       type="button"
                       className="btn btn-ghost btn-sm"
-                      disabled={membersLoading}
-                      onClick={() => setModal({ mode: 'edit', meeting })}
+                      aria-disabled={membersLoading}
+                      onClick={() => {
+                        if (!membersLoading) setModal({ mode: 'edit', meeting });
+                      }}
                     >
                       Edit
                     </button>
@@ -220,10 +230,10 @@ export default function AttendancePage() {
                       <span
                         key={record.memberId}
                         className={`pill ${attendanceStatusClass(record.status)}`}
-                        title={record.note ?? undefined}
                       >
                         {record.memberNo ?? ''} {record.memberName ?? record.memberId} ·{' '}
                         {ATTENDANCE_STATUS_LABELS[record.status]}
+                        {record.note ? ` · ${record.note}` : ''}
                       </span>
                     ))}
                   </div>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../lib/api';
 import { manilaToday } from '../../api/_shared/dates';
 import {
@@ -21,6 +21,19 @@ interface Props {
   onSaved: (loan: Loan, message: string) => void;
 }
 
+type FieldErrors = Partial<
+  Record<
+    | 'requestId'
+    | 'exceptionReason'
+    | 'memberId'
+    | 'principalPesos'
+    | 'termMonths'
+    | 'issuedOn'
+    | 'attendance',
+    string
+  >
+>;
+
 export default function NewLoanModal({
   members,
   settings,
@@ -40,7 +53,16 @@ export default function NewLoanModal({
   const [purpose, setPurpose] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const submittingRef = useRef(false);
+  const formId = useId();
+  const requestRef = useRef<HTMLSelectElement>(null);
+  const exceptionRef = useRef<HTMLTextAreaElement>(null);
+  const memberRef = useRef<HTMLSelectElement>(null);
+  const principalRef = useRef<HTMLInputElement>(null);
+  const termRef = useRef<HTMLInputElement>(null);
+  const issuedOnRef = useRef<HTMLInputElement>(null);
+  const attendanceRef = useRef<HTMLDivElement>(null);
   const selectedMember = members.find((m) => m.id === memberId);
   const attendance = selectedMember?.attendance;
   const selectedRequest = approvedRequests.find((r) => r.id === requestId) ?? null;
@@ -92,36 +114,89 @@ export default function NewLoanModal({
     return { principalCentavos, interestCentavos, totalCentavos, schedule, eligibility };
   }, [principalPesos, termMonths, issuedOn, settings, availableFundsCentavos]);
 
+  const focusFirstError = (errors: FieldErrors) => {
+    if (errors.requestId) requestRef.current?.focus();
+    else if (errors.exceptionReason) exceptionRef.current?.focus();
+    else if (errors.memberId) memberRef.current?.focus();
+    else if (errors.principalPesos) principalRef.current?.focus();
+    else if (errors.termMonths) termRef.current?.focus();
+    else if (errors.issuedOn) issuedOnRef.current?.focus();
+    else if (errors.attendance) attendanceRef.current?.focus();
+  };
+
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (submittingRef.current) return;
+
+    const nextErrors: FieldErrors = {};
     if (mode === 'request' && !selectedRequest) {
-      setError('Select an approved loan request.');
-      return;
+      nextErrors.requestId = 'Select an approved loan request.';
     }
     if (mode === 'exception' && !exceptionReason.trim()) {
-      setError('Enter an exception reason.');
-      return;
+      nextErrors.exceptionReason = 'Enter an exception reason.';
     }
-    if (!preview) {
-      setError('Enter a valid loan amount and a term that is a multiple of 5 months (5–60).');
-      return;
+    if (!memberId) {
+      nextErrors.memberId = 'Select a member.';
     }
-    if (!preview.eligibility.ok) {
-      setError(preview.eligibility.message);
-      return;
+
+    let principalCentavos: number | null = null;
+    try {
+      principalCentavos = pesosToCentavos(principalPesos);
+      if (principalCentavos <= 0) principalCentavos = null;
+    } catch {
+      principalCentavos = null;
     }
+    if (principalCentavos === null) {
+      nextErrors.principalPesos =
+        principalPesos.trim() === ''
+          ? 'Enter the loan amount.'
+          : 'Enter a valid loan amount with up to 2 decimal places.';
+    }
+
+    const trimmedTerm = termMonths.trim();
+    if (!trimmedTerm) {
+      nextErrors.termMonths = 'Enter the term in months.';
+    } else if (!/^\d+$/.test(trimmedTerm)) {
+      nextErrors.termMonths = 'Enter a whole number of months.';
+    } else {
+      const term = Number(trimmedTerm);
+      if (
+        term < LOAN_INSTALLMENT_INTERVAL_MONTHS ||
+        term > 60 ||
+        term % LOAN_INSTALLMENT_INTERVAL_MONTHS !== 0
+      ) {
+        nextErrors.termMonths = `Term must be a multiple of ${LOAN_INSTALLMENT_INTERVAL_MONTHS} months from 5 to 60.`;
+      }
+    }
+
+    if (!issuedOn) {
+      nextErrors.issuedOn = 'Select the date the loan is issued.';
+    }
+
+    if (preview && !preview.eligibility.ok) {
+      nextErrors.principalPesos =
+        preview.eligibility.code === 'EXCEEDS_MAX'
+          ? `Exceeds maximum loan of ${formatCentavos(settings?.maxLoanCentavos ?? 0)}.`
+          : preview.eligibility.code === 'INSUFFICIENT_FUNDS'
+            ? `Exceeds available funds (${formatCentavos(availableFundsCentavos)}).`
+            : preview.eligibility.message;
+    }
+
     if (!attendance?.eligible) {
-      setError(
-        attendance
-          ? attendance.newMemberRequirement
-            ? `New members must attend at least ${attendance.newMemberRequirement.requiredCount} meetings before borrowing: ${attendance.newMemberRequirement.qualifyingCount} attended so far.`
-            : `Attendance requirement not met: ${attendance.qualifyingCount} of the last ${attendance.windowSize} meetings count toward attendance (needs at least ${attendance.requiredCount}).`
-          : 'Attendance status is unavailable for this member. Refresh and try again.',
-      );
+      nextErrors.attendance = attendance
+        ? attendance.newMemberRequirement
+          ? `New members must attend at least ${attendance.newMemberRequirement.requiredCount} meetings before borrowing: ${attendance.newMemberRequirement.qualifyingCount} attended so far.`
+          : `Attendance requirement not met: ${attendance.qualifyingCount} of the last ${attendance.windowSize} meetings count toward attendance (needs at least ${attendance.requiredCount}).`
+        : 'Attendance status is unavailable for this member. Refresh and try again.';
+    }
+
+    setError(null);
+    setFieldErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) {
+      focusFirstError(nextErrors);
       return;
     }
-    setError(null);
+    if (!preview) return;
     submittingRef.current = true;
     setBusy(true);
     try {
@@ -151,13 +226,6 @@ export default function NewLoanModal({
     }
   };
 
-  const blocked =
-    !preview ||
-    !preview.eligibility.ok ||
-    !attendance?.eligible ||
-    (mode === 'request' && !selectedRequest) ||
-    (mode === 'exception' && !exceptionReason.trim());
-
   return (
     <Modal title="New loan" onClose={onClose}>
       {error ? (
@@ -171,7 +239,7 @@ export default function NewLoanModal({
       ) : !settings ? (
         <p className="muted">Loan settings are not configured yet.</p>
       ) : (
-        <form onSubmit={submit} className="stack">
+        <form onSubmit={submit} className="stack" noValidate>
           <div className="loan-limits">
             <span>
               Available funds: <strong>{formatCentavos(availableFundsCentavos)}</strong>
@@ -189,7 +257,10 @@ export default function NewLoanModal({
               type="button"
               className={`chip ${mode === 'request' ? 'chip-on' : ''}`}
               aria-pressed={mode === 'request'}
-              onClick={() => setMode('request')}
+              onClick={() => {
+                setMode('request');
+                setFieldErrors((current) => ({ ...current, exceptionReason: undefined }));
+              }}
             >
               From approved request
             </button>
@@ -197,7 +268,10 @@ export default function NewLoanModal({
               type="button"
               className={`chip ${mode === 'exception' ? 'chip-on' : ''}`}
               aria-pressed={mode === 'exception'}
-              onClick={() => setMode('exception')}
+              onClick={() => {
+                setMode('exception');
+                setFieldErrors((current) => ({ ...current, requestId: undefined }));
+              }}
             >
               Exception
             </button>
@@ -206,7 +280,17 @@ export default function NewLoanModal({
           {mode === 'request' ? (
             <label className="field">
               <span>Approved request *</span>
-              <select value={requestId} onChange={(e) => setRequestId(e.target.value)}>
+              <select
+                ref={requestRef}
+                value={requestId}
+                onChange={(e) => {
+                  setRequestId(e.target.value);
+                  setFieldErrors((current) => ({ ...current, requestId: undefined }));
+                }}
+                aria-invalid={fieldErrors.requestId ? true : undefined}
+                aria-describedby={fieldErrors.requestId ? `${formId}-request-error` : undefined}
+                required
+              >
                 <option value="">Select an approved request…</option>
                 {approvedRequests.map((r) => (
                   <option key={r.id} value={r.id}>
@@ -215,18 +299,36 @@ export default function NewLoanModal({
                   </option>
                 ))}
               </select>
+              {fieldErrors.requestId ? (
+                <span id={`${formId}-request-error`} className="field-error">
+                  {fieldErrors.requestId}
+                </span>
+              ) : null}
             </label>
           ) : (
             <label className="field">
               <span>Exception reason *</span>
               <textarea
+                ref={exceptionRef}
                 value={exceptionReason}
-                onChange={(e) => setExceptionReason(e.target.value)}
+                onChange={(e) => {
+                  setExceptionReason(e.target.value);
+                  setFieldErrors((current) => ({ ...current, exceptionReason: undefined }));
+                }}
                 maxLength={300}
                 rows={2}
                 placeholder="Why is this loan not tied to an approved request?"
+                aria-invalid={fieldErrors.exceptionReason ? true : undefined}
+                aria-describedby={
+                  fieldErrors.exceptionReason ? `${formId}-exception-error` : undefined
+                }
                 required
               />
+              {fieldErrors.exceptionReason ? (
+                <span id={`${formId}-exception-error`} className="field-error">
+                  {fieldErrors.exceptionReason}
+                </span>
+              ) : null}
             </label>
           )}
 
@@ -240,9 +342,19 @@ export default function NewLoanModal({
           <label className="field">
             <span>Member *</span>
             <select
+              ref={memberRef}
               value={memberId}
-              onChange={(e) => setMemberId(e.target.value)}
+              onChange={(e) => {
+                setMemberId(e.target.value);
+                setFieldErrors((current) => ({
+                  ...current,
+                  memberId: undefined,
+                  attendance: undefined,
+                }));
+              }}
               disabled={requestLocked}
+              aria-invalid={fieldErrors.memberId ? true : undefined}
+              aria-describedby={fieldErrors.memberId ? `${formId}-member-error` : undefined}
               required
             >
               {members.map((m) => (
@@ -251,6 +363,11 @@ export default function NewLoanModal({
                 </option>
               ))}
             </select>
+            {fieldErrors.memberId ? (
+              <span id={`${formId}-member-error`} className="field-error">
+                {fieldErrors.memberId}
+              </span>
+            ) : null}
           </label>
 
           {selectedMember ? (
@@ -258,7 +375,7 @@ export default function NewLoanModal({
               <>
                 <AttendanceBreakdown summary={attendance} />
                 {!attendance.eligible ? (
-                  <div className="banner banner-error" role="alert">
+                  <div ref={attendanceRef} tabIndex={-1} className="banner banner-error" role="alert">
                     {attendance.newMemberRequirement
                       ? `New members must attend at least ${attendance.newMemberRequirement.requiredCount} meetings before borrowing; attended ${attendance.newMemberRequirement.qualifyingCount} so far.`
                       : `Needs at least ${attendance.requiredCount} of the last ${attendance.windowSize} meetings to borrow; currently ${attendance.qualifyingCount}.`}
@@ -266,7 +383,7 @@ export default function NewLoanModal({
                 ) : null}
               </>
             ) : (
-              <div className="banner banner-error" role="alert">
+              <div ref={attendanceRef} tabIndex={-1} className="banner banner-error" role="alert">
                 Attendance status is unavailable for this member. Close and refresh the page.
               </div>
             )
@@ -276,45 +393,78 @@ export default function NewLoanModal({
             <label className="field">
               <span>Loan amount (₱) *</span>
               <input
-                type="number"
+                ref={principalRef}
+                type="text"
                 inputMode="decimal"
-                step="0.01"
-                min="0.01"
+                autoComplete="off"
                 value={principalPesos}
-                onChange={(e) => setPrincipalPesos(e.target.value)}
+                onChange={(e) => {
+                  setPrincipalPesos(e.target.value);
+                  setFieldErrors((current) => ({ ...current, principalPesos: undefined }));
+                }}
                 disabled={requestLocked}
                 placeholder="2000.00"
+                aria-invalid={fieldErrors.principalPesos ? true : undefined}
+                aria-describedby={
+                  fieldErrors.principalPesos ? `${formId}-principal-error` : undefined
+                }
                 required
                 autoFocus
               />
+              {fieldErrors.principalPesos ? (
+                <span id={`${formId}-principal-error`} className="field-error">
+                  {fieldErrors.principalPesos}
+                </span>
+              ) : null}
             </label>
             <label className="field">
               <span>Term (months) *</span>
               <input
-                type="number"
+                ref={termRef}
+                type="text"
                 inputMode="numeric"
-                min={LOAN_INSTALLMENT_INTERVAL_MONTHS}
-                max="60"
-                step={LOAN_INSTALLMENT_INTERVAL_MONTHS}
+                pattern="[0-9]*"
+                autoComplete="off"
                 value={termMonths}
-                onChange={(e) => setTermMonths(e.target.value)}
+                onChange={(e) => {
+                  setTermMonths(e.target.value);
+                  setFieldErrors((current) => ({ ...current, termMonths: undefined }));
+                }}
                 disabled={requestLocked}
+                aria-invalid={fieldErrors.termMonths ? true : undefined}
+                aria-describedby={`${formId}-term-hint${fieldErrors.termMonths ? ` ${formId}-term-error` : ''}`}
                 required
               />
-              <span className="muted">
+              <span id={`${formId}-term-hint`} className="muted">
                 Multiple of 5 months — payments due every 5 months.
               </span>
+              {fieldErrors.termMonths ? (
+                <span id={`${formId}-term-error`} className="field-error">
+                  {fieldErrors.termMonths}
+                </span>
+              ) : null}
             </label>
           </div>
 
           <label className="field">
             <span>Date issued *</span>
             <input
+              ref={issuedOnRef}
               type="date"
               value={issuedOn}
-              onChange={(e) => setIssuedOn(e.target.value)}
+              onChange={(e) => {
+                setIssuedOn(e.target.value);
+                setFieldErrors((current) => ({ ...current, issuedOn: undefined }));
+              }}
+              aria-invalid={fieldErrors.issuedOn ? true : undefined}
+              aria-describedby={fieldErrors.issuedOn ? `${formId}-issued-error` : undefined}
               required
             />
+            {fieldErrors.issuedOn ? (
+              <span id={`${formId}-issued-error`} className="field-error">
+                {fieldErrors.issuedOn}
+              </span>
+            ) : null}
           </label>
 
           <label className="field">
@@ -373,7 +523,7 @@ export default function NewLoanModal({
           <button
             type="submit"
             className="btn btn-primary btn-block"
-            disabled={busy || blocked}
+            aria-disabled={busy}
           >
             {busy ? 'Issuing loan…' : 'Issue loan'}
           </button>

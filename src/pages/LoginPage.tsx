@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { ApiError } from '../lib/api';
@@ -14,11 +14,16 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
 
+  useEffect(() => {
+    document.title = 'Sign in — Hiusa Fund';
+  }, []);
+
   if (loading) return <Spinner full />;
   if (user) return <Navigate to="/" replace />;
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (busy) return;
     setError(null);
     setBusy(true);
     try {
@@ -88,7 +93,7 @@ export default function LoginPage() {
           </div>
         </label>
 
-        <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
+        <button type="submit" className="btn btn-primary btn-block" aria-disabled={busy}>
           {busy ? 'Signing in…' : 'Sign in'}
         </button>
 

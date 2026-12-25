@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../lib/api';
 import { manilaToday } from '../../api/_shared/dates';
 import { formatCentavos, pesosToCentavos } from '../../api/_shared/money';
@@ -26,7 +26,11 @@ export default function PaymentModal({ loan, onClose, onPaid }: Props) {
   const [reference, setReference] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<{ amount?: string; receivedOn?: string }>({});
   const submittingRef = useRef(false);
+  const formId = useId();
+  const amountRef = useRef<HTMLInputElement>(null);
+  const receivedOnRef = useRef<HTMLInputElement>(null);
 
   const trimmedAmount = amountPesos.trim();
   let parsedCentavos = 0;
@@ -49,14 +53,29 @@ export default function PaymentModal({ loan, onClose, onPaid }: Props) {
     e.preventDefault();
     if (submittingRef.current) return;
     setError(null);
-    if (amountInvalid) {
-      setError('Enter a valid payment amount with up to 2 decimal places.');
+
+    const nextErrors: { amount?: string; receivedOn?: string } = {};
+    if (trimmedAmount === '') {
+      nextErrors.amount = 'Enter the payment amount.';
+    } else if (amountInvalid) {
+      nextErrors.amount = 'Enter a valid payment amount with up to 2 decimal places.';
+    } else if (overpaid) {
+      nextErrors.amount = `Payment exceeds remaining balance of ${formatCentavos(remainingCentavos)}.`;
+    }
+    if (!receivedOn) {
+      nextErrors.receivedOn = 'Select the date the payment was received.';
+    }
+
+    setFieldErrors(nextErrors);
+    if (nextErrors.amount) {
+      amountRef.current?.focus();
       return;
     }
-    if (overpaid) {
-      setError(`Payment exceeds remaining balance of ${formatCentavos(remainingCentavos)}.`);
+    if (nextErrors.receivedOn) {
+      receivedOnRef.current?.focus();
       return;
     }
+
     submittingRef.current = true;
     setBusy(true);
     try {
@@ -116,44 +135,53 @@ export default function PaymentModal({ loan, onClose, onPaid }: Props) {
         </button>
       </div>
 
-      <form onSubmit={submit} className="stack">
+      <form onSubmit={submit} className="stack" noValidate>
         <div className="field-row">
           <label className="field">
             <span>Amount paid (₱) *</span>
             <input
-              type="number"
+              ref={amountRef}
+              type="text"
               inputMode="decimal"
-              step="0.01"
-              min="0.01"
+              autoComplete="off"
               value={amountPesos}
-              onChange={(e) => setAmountPesos(e.target.value)}
+              onChange={(e) => {
+                setAmountPesos(e.target.value);
+                setFieldErrors((current) => ({ ...current, amount: undefined }));
+              }}
               placeholder="Partial allowed"
+              aria-invalid={fieldErrors.amount ? true : undefined}
+              aria-describedby={fieldErrors.amount ? `${formId}-amount-error` : undefined}
               required
               autoFocus
             />
+            {fieldErrors.amount ? (
+              <span id={`${formId}-amount-error`} className="field-error">
+                {fieldErrors.amount}
+              </span>
+            ) : null}
           </label>
           <label className="field">
             <span>Date received *</span>
             <input
+              ref={receivedOnRef}
               type="date"
               value={receivedOn}
-              onChange={(e) => setReceivedOn(e.target.value)}
+              onChange={(e) => {
+                setReceivedOn(e.target.value);
+                setFieldErrors((current) => ({ ...current, receivedOn: undefined }));
+              }}
+              aria-invalid={fieldErrors.receivedOn ? true : undefined}
+              aria-describedby={fieldErrors.receivedOn ? `${formId}-received-error` : undefined}
               required
             />
+            {fieldErrors.receivedOn ? (
+              <span id={`${formId}-received-error`} className="field-error">
+                {fieldErrors.receivedOn}
+              </span>
+            ) : null}
           </label>
         </div>
-
-        {amountInvalid ? (
-          <div className="banner banner-error" role="alert">
-            Enter a valid amount with up to 2 decimal places (e.g. 500 or 500.50).
-          </div>
-        ) : null}
-
-        {overpaid ? (
-          <div className="banner banner-error" role="alert">
-            Overpayment blocked — maximum allowed is {formatCentavos(remainingCentavos)}.
-          </div>
-        ) : null}
 
         <div className="field-row">
           <label className="field">
@@ -178,7 +206,7 @@ export default function PaymentModal({ loan, onClose, onPaid }: Props) {
         <button
           type="submit"
           className="btn btn-primary btn-block"
-          disabled={busy || overpaid || amountInvalid}
+          aria-disabled={busy}
         >
           {busy ? 'Recording…' : 'Record payment'}
         </button>

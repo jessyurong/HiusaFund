@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { api, ApiError } from '../lib/api';
+import { useDialogFocus } from '../lib/useDialogFocus';
 import { LOAN_REQUESTS_CHANGED_EVENT } from '../lib/events';
 import {
   canAccessLoanRequests,
@@ -25,6 +26,20 @@ const ROLE_TONES: Record<Role, string> = {
   treasurer: 'pill-green',
   secretary: 'pill-blue',
   auditor: 'pill-gray',
+};
+
+const ROUTE_TITLES: Record<string, string> = {
+  '/': 'Dashboard',
+  '/members': 'Members',
+  '/loans': 'Loans',
+  '/finances': 'Finances',
+  '/attendance': 'Attendance',
+  '/reports': 'Reports',
+  '/settings': 'Settings',
+  '/loan-requests': 'Loan requests',
+  '/audit': 'Audit trail',
+  '/users': 'Staff accounts',
+  '/about': 'About',
 };
 
 type NavIconName =
@@ -201,6 +216,10 @@ export default function Layout({ children }: { children: ReactNode }) {
   const [signOutError, setSignOutError] = useState<string | null>(null);
   const [pendingLoanRequests, setPendingLoanRequests] = useState(0);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const sidebarRef = useRef<HTMLElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
+  const initialRouteRef = useRef(true);
 
   const canReviewLoans = canReviewLoanRequests(user?.role);
   const canAccessLoans = canAccessLoanRequests(user?.role);
@@ -263,17 +282,20 @@ export default function Layout({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     setMenuOpen(false);
+    document.title = `${ROUTE_TITLES[location.pathname] ?? 'Hiusa Fund'} — Hiusa Fund`;
+    if (initialRouteRef.current) {
+      initialRouteRef.current = false;
+      return;
+    }
+    window.scrollTo(0, 0);
+    const timer = window.setTimeout(() => mainRef.current?.focus(), 0);
+    return () => window.clearTimeout(timer);
   }, [location.pathname]);
 
   useEffect(() => {
     if (!menuOpen) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMenuOpen(false);
-    };
-    document.addEventListener('keydown', onKeyDown);
     document.body.classList.add('sidebar-open-lock');
     return () => {
-      document.removeEventListener('keydown', onKeyDown);
       document.body.classList.remove('sidebar-open-lock');
     };
   }, [menuOpen]);
@@ -282,6 +304,13 @@ export default function Layout({ children }: { children: ReactNode }) {
     setMenuOpen(false);
     menuButtonRef.current?.focus();
   };
+
+  useDialogFocus(sidebarRef, {
+    active: menuOpen,
+    initialFocusRef: closeButtonRef,
+    restoreFocusRef: menuButtonRef,
+    onEscape: closeMenu,
+  });
 
   const handleLogout = async () => {
     if (signingOut) return;
@@ -306,8 +335,10 @@ export default function Layout({ children }: { children: ReactNode }) {
 
       <aside
         id="app-sidebar"
+        ref={sidebarRef}
         className={`sidebar${menuOpen ? ' sidebar-open' : ''}`}
         aria-label="Sidebar navigation"
+        tabIndex={-1}
       >
         <div className="sidebar-head">
           <Link to="/" className="brand sidebar-brand" onClick={() => setMenuOpen(false)}>
@@ -320,6 +351,7 @@ export default function Layout({ children }: { children: ReactNode }) {
             </span>
           </Link>
           <button
+            ref={closeButtonRef}
             type="button"
             className="sidebar-close"
             aria-label="Close navigation"
@@ -384,7 +416,7 @@ export default function Layout({ children }: { children: ReactNode }) {
           <button
             type="button"
             className="btn btn-ghost btn-sm sidebar-signout"
-            disabled={signingOut}
+            aria-disabled={signingOut}
             aria-busy={signingOut}
             onClick={() => void handleLogout()}
           >
@@ -397,6 +429,7 @@ export default function Layout({ children }: { children: ReactNode }) {
         <button
           type="button"
           className="sidebar-backdrop"
+          data-dialog-backdrop
           aria-label="Close navigation"
           tabIndex={-1}
           onClick={closeMenu}
@@ -438,7 +471,7 @@ export default function Layout({ children }: { children: ReactNode }) {
           ) : null}
         </header>
 
-        <main className="main" id="main-content" tabIndex={-1}>
+        <main ref={mainRef} className="main" id="main-content" tabIndex={-1}>
           <InstallBanner />
           {signOutError ? (
             <div className="banner banner-error" role="alert">
@@ -446,7 +479,7 @@ export default function Layout({ children }: { children: ReactNode }) {
               <button
                 type="button"
                 className="btn btn-sm btn-ghost"
-                disabled={signingOut}
+                aria-disabled={signingOut}
                 onClick={() => void handleLogout()}
               >
                 Retry

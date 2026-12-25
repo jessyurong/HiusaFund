@@ -1,5 +1,9 @@
 /* Hiusa Fund — mobile-first, hand-rolled (no CSS framework). */
 
+[hidden] {
+  display: none !important;
+}
+
 /* ---------- typefaces (bundled for offline PWA use) ---------- */
 
 @font-face {
@@ -400,7 +404,6 @@ textarea {
 }
 
 .sidebar-link:focus-visible,
-.sidebar-close:focus-visible,
 .menu-btn:focus-visible,
 .mobile-brand:focus-visible,
 .btn:focus-visible,
@@ -408,6 +411,14 @@ textarea {
 .icon-btn:focus-visible,
 .password-toggle:focus-visible {
   outline: 2px solid var(--teal);
+  outline-offset: 2px;
+}
+
+.sidebar .sidebar-link:focus-visible,
+.sidebar .sidebar-close:focus-visible,
+.sidebar .btn:focus-visible,
+.sidebar .icon-btn:focus-visible {
+  outline: 2px solid var(--gold-400);
   outline-offset: 2px;
 }
 
@@ -679,7 +690,8 @@ textarea {
   }
 }
 
-.btn:disabled {
+.btn:disabled,
+.btn[aria-disabled='true'] {
   opacity: 0.6;
   cursor: default;
 }
@@ -803,6 +815,20 @@ textarea {
 .field textarea {
   resize: vertical;
   min-height: 64px;
+}
+
+.field input[aria-invalid='true'],
+.field textarea[aria-invalid='true'],
+.field select[aria-invalid='true'] {
+  border-color: var(--red);
+}
+
+.field-error {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--red);
 }
 
 .field-row {
@@ -981,7 +1007,6 @@ textarea {
   background: var(--card);
   border-bottom: 1px solid var(--line);
   padding: 14px 16px;
-  cursor: pointer;
   transition: background 0.15s ease;
 }
 
@@ -989,9 +1014,44 @@ textarea {
   border-bottom: none;
 }
 
-.member-card:focus-visible {
+.member-card-interactive {
+  position: relative;
+  cursor: pointer;
+}
+
+.member-card-open {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.member-card-open::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.member-card-open:focus-visible {
+  outline: none;
+}
+
+.member-card-open:focus-visible::after {
   outline: 2px solid var(--teal);
   outline-offset: -2px;
+}
+
+.member-phone-link {
+  position: relative;
+  z-index: 1;
+}
+
+.member-phone-link:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
 }
 
 @media (hover: hover) {

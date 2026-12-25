@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, ApiError } from '../lib/api';
 import { formatDate } from '../lib/format';
+import { useDialogFocus } from '../lib/useDialogFocus';
 import { formatCentavos } from '../../api/_shared/money';
 import type { FinanceHistoryEntry, PaymentMethod } from '../../api/_shared/domain';
 import Spinner from './Spinner';
@@ -41,7 +42,8 @@ export default function FinanceHistoryDrawer({ onClose }: { onClose: () => void 
   const offsetRef = useRef(0);
   const requestSeq = useRef(0);
   const closeRef = useRef<HTMLButtonElement>(null);
-  const returnFocusRef = useRef<HTMLElement | null>(null);
+  const drawerRef = useRef<HTMLElement>(null);
+  useDialogFocus(drawerRef, { initialFocusRef: closeRef, onEscape: onClose });
 
   const load = useCallback(async (reset: boolean) => {
     const seq = ++requestSeq.current;
@@ -67,27 +69,16 @@ export default function FinanceHistoryDrawer({ onClose }: { onClose: () => void 
   }, []);
 
   useEffect(() => {
-    returnFocusRef.current = document.activeElement as HTMLElement | null;
-    const timer = window.setTimeout(() => closeRef.current?.focus(), 30);
     void load(true);
-    return () => {
-      window.clearTimeout(timer);
-      returnFocusRef.current?.focus?.();
-    };
   }, [load]);
 
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', onKey);
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => {
-      document.removeEventListener('keydown', onKey);
       document.body.style.overflow = previousOverflow;
     };
-  }, [onClose]);
+  }, []);
 
   const visible = useMemo(
     () => (filter === 'all' ? entries : entries.filter((e) => e.direction === filter)),
@@ -118,12 +109,19 @@ export default function FinanceHistoryDrawer({ onClose }: { onClose: () => void 
 
   return (
     <>
-      <div className="drawer-backdrop" onClick={onClose} aria-hidden="true" />
+      <div
+        className="drawer-backdrop"
+        data-dialog-backdrop
+        onClick={onClose}
+        aria-hidden="true"
+      />
       <aside
+        ref={drawerRef}
         className="drawer"
         role="dialog"
         aria-modal="true"
         aria-labelledby="finance-history-title"
+        tabIndex={-1}
       >
         <header className="drawer-head">
           <div>
@@ -244,8 +242,10 @@ export default function FinanceHistoryDrawer({ onClose }: { onClose: () => void 
             <button
               type="button"
               className="btn btn-ghost btn-block"
-              disabled={loading}
-              onClick={() => void load(false)}
+              aria-disabled={loading}
+              onClick={() => {
+                if (!loading) void load(false);
+              }}
             >
               {loading ? 'Loading…' : 'Load more'}
             </button>

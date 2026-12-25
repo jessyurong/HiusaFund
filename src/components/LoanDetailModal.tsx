@@ -122,8 +122,10 @@ export default function LoanDetailModal({
           <button
             type="button"
             className="btn btn-ghost"
-            disabled={loading}
-            onClick={() => void load()}
+            aria-disabled={loading}
+            onClick={() => {
+              if (!loading) void load();
+            }}
           >
             Retry
           </button>
@@ -301,7 +303,7 @@ export default function LoanDetailModal({
                     <button
                       type="button"
                       className="btn btn-ghost btn-sm"
-                      disabled={receiptBusy !== null}
+                      aria-disabled={receiptBusy !== null}
                       aria-busy={receiptBusy === p.id}
                       onClick={() => void openReceipt(p.id)}
                     >

@@ -162,7 +162,7 @@ export default function ContributionModal({ members, onClose, onSaved }: Props) 
           />
         </label>
 
-        <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
+        <button type="submit" className="btn btn-primary btn-block" aria-disabled={busy}>
           {busy ? 'Recording…' : 'Record income'}
         </button>
       </form>

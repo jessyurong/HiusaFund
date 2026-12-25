@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api, ApiError } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
@@ -235,7 +242,7 @@ function ExpenseModal({
             />
           </label>
         </div>
-        <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
+        <button type="submit" className="btn btn-primary btn-block" aria-disabled={busy}>
           {busy ? 'Recording…' : 'Record expense'}
         </button>
       </form>
@@ -358,7 +365,7 @@ function PatronageModal({
               maxLength={300}
             />
           </label>
-          <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
+          <button type="submit" className="btn btn-primary btn-block" aria-disabled={busy}>
             {busy ? 'Recording…' : 'Record patronage'}
           </button>
         </form>
@@ -477,7 +484,7 @@ function CollectibleModal({
               />
             </label>
           </div>
-          <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
+          <button type="submit" className="btn btn-primary btn-block" aria-disabled={busy}>
             {busy ? 'Recording…' : 'Record collectible'}
           </button>
         </form>
@@ -547,7 +554,7 @@ function MonthlyDuesModal({
             required
           />
         </label>
-        <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
+        <button type="submit" className="btn btn-primary btn-block" aria-disabled={busy}>
           {busy ? 'Charging…' : 'Charge monthly dues'}
         </button>
       </form>
@@ -662,7 +669,7 @@ function CollectiblePayModal({
             />
           </label>
         </div>
-        <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
+        <button type="submit" className="btn btn-primary btn-block" aria-disabled={busy}>
           {busy ? 'Recording…' : 'Record payment'}
         </button>
       </form>
@@ -684,6 +691,26 @@ export default function FinancesPage() {
     if (next === 'income') params.delete('tab');
     else params.set('tab', next);
     setSearchParams(params, { replace: true });
+  };
+  const tabRefs = useRef<Record<Tab, HTMLButtonElement | null>>({
+    income: null,
+    expenses: null,
+    patronage: null,
+    collectibles: null,
+    opening: null,
+  });
+  const onTabKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>, value: Tab) => {
+    const index = TABS.findIndex((t) => t.value === value);
+    let nextIndex: number;
+    if (event.key === 'ArrowRight') nextIndex = (index + 1) % TABS.length;
+    else if (event.key === 'ArrowLeft') nextIndex = (index - 1 + TABS.length) % TABS.length;
+    else if (event.key === 'Home') nextIndex = 0;
+    else if (event.key === 'End') nextIndex = TABS.length - 1;
+    else return;
+    event.preventDefault();
+    const next = TABS[nextIndex];
+    setTab(next.value);
+    tabRefs.current[next.value]?.focus();
   };
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -847,11 +874,18 @@ export default function FinancesPage() {
         {TABS.map((t) => (
           <button
             key={t.value}
+            ref={(element) => {
+              tabRefs.current[t.value] = element;
+            }}
+            id={`finance-tab-${t.value}`}
             type="button"
             role="tab"
             aria-selected={tab === t.value}
+            aria-controls={`finance-panel-${t.value}`}
+            tabIndex={tab === t.value ? 0 : -1}
             className={tab === t.value ? 'chip chip-on' : 'chip'}
             onClick={() => setTab(t.value)}
+            onKeyDown={(event) => onTabKeyDown(event, t.value)}
           >
             {t.label}
           </button>
@@ -864,8 +898,14 @@ export default function FinancesPage() {
         </div>
       ) : (
         <>
-          {tab === 'income' ? (
-            <section className="card report-card" aria-label="Income received">
+          <section
+            hidden={tab !== 'income'}
+            id="finance-panel-income"
+              className="card report-card"
+              role="tabpanel"
+              aria-labelledby="finance-tab-income"
+              tabIndex={0}
+            >
               <div className="report-card-head">
                 <div>
                   <h2>Income received</h2>
@@ -908,11 +948,16 @@ export default function FinancesPage() {
                   ))}
                 </div>
               )}
-            </section>
-          ) : null}
+</section>
 
-          {tab === 'expenses' ? (
-            <section className="card report-card" aria-label="Expenses">
+          <section
+            hidden={tab !== 'expenses'}
+            id="finance-panel-expenses"
+              className="card report-card"
+              role="tabpanel"
+              aria-labelledby="finance-tab-expenses"
+              tabIndex={0}
+            >
               <div className="report-card-head">
                 <div>
                   <h2>Operating expenses</h2>
@@ -956,11 +1001,16 @@ export default function FinancesPage() {
                   ))}
                 </div>
               )}
-            </section>
-          ) : null}
+</section>
 
-          {tab === 'patronage' ? (
-            <section className="card report-card" aria-label="Patronage distributed">
+          <section
+            hidden={tab !== 'patronage'}
+            id="finance-panel-patronage"
+              className="card report-card"
+              role="tabpanel"
+              aria-labelledby="finance-tab-patronage"
+              tabIndex={0}
+            >
               <div className="report-card-head">
                 <div>
                   <h2>Patronage to members</h2>
@@ -1017,11 +1067,16 @@ export default function FinancesPage() {
                   ))}
                 </div>
               )}
-            </section>
-          ) : null}
+</section>
 
-          {tab === 'collectibles' ? (
-            <section className="card report-card" aria-label="Collectibles">
+          <section
+            hidden={tab !== 'collectibles'}
+            id="finance-panel-collectibles"
+              className="card report-card"
+              role="tabpanel"
+              aria-labelledby="finance-tab-collectibles"
+              tabIndex={0}
+            >
               <div className="report-card-head">
                 <div>
                   <h2>Collectibles / receivables</h2>
@@ -1093,11 +1148,16 @@ export default function FinancesPage() {
                   })}
                 </div>
               )}
-            </section>
-          ) : null}
+</section>
 
-          {tab === 'opening' ? (
-            <section className="card report-card" aria-label="Opening balance">
+          <section
+            hidden={tab !== 'opening'}
+            id="finance-panel-opening"
+              className="card report-card"
+              role="tabpanel"
+              aria-labelledby="finance-tab-opening"
+              tabIndex={0}
+            >
               <div className="report-card-head">
                 <div>
                   <h2>Opening balance</h2>
@@ -1202,7 +1262,7 @@ export default function FinancesPage() {
                   <button
                     type="submit"
                     className="btn btn-primary btn-block"
-                    disabled={openingBusy}
+                    aria-disabled={openingBusy}
                   >
                     {openingBusy ? 'Recording…' : 'Record opening balance'}
                   </button>
@@ -1212,8 +1272,7 @@ export default function FinancesPage() {
                   No opening balance has been recorded yet.
                 </p>
               )}
-            </section>
-          ) : null}
+</section>
         </>
       )}
 

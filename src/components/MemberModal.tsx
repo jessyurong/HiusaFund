@@ -159,8 +159,10 @@ export default function MemberModal({ mode, member, onClose, onSaved }: Props) {
           <button
             type="button"
             className="btn btn-ghost btn-sm"
-            disabled={detailLoading}
-            onClick={() => setDetailReload((n) => n + 1)}
+            aria-disabled={detailLoading}
+            onClick={() => {
+              if (!detailLoading) setDetailReload((n) => n + 1);
+            }}
           >
             Retry
           </button>
@@ -236,7 +238,7 @@ export default function MemberModal({ mode, member, onClose, onSaved }: Props) {
         </label>
 
         {canWrite ? (
-          <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
+          <button type="submit" className="btn btn-primary btn-block" aria-disabled={busy}>
             {busy ? 'Saving…' : mode === 'create' ? 'Add member' : 'Save changes'}
           </button>
         ) : null}
@@ -280,7 +282,7 @@ export default function MemberModal({ mode, member, onClose, onSaved }: Props) {
                 <button
                   type="button"
                   className="btn btn-danger btn-sm"
-                  disabled={busy}
+                  aria-disabled={busy}
                   onClick={() => void toggleStatus()}
                 >
                   Yes, {confirming === 'deactivate' ? 'deactivate' : 'reactivate'}

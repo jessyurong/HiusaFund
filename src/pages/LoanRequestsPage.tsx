@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { formatDate, formatDateTime } from '../lib/format';
@@ -221,8 +221,10 @@ function LoanRequestsWorkspace({ user }: { user: User }) {
           <button
             type="button"
             className="btn btn-ghost btn-sm"
-            disabled={loading}
-            onClick={() => void load()}
+            aria-disabled={loading}
+            onClick={() => {
+              if (!loading) void load();
+            }}
           >
             Retry
           </button>
@@ -452,8 +454,17 @@ function CreateRequestModal({
   const [remarks, setRemarks] = useState('');
   const [requestDate, setRequestDate] = useState(manilaToday());
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<
+    Partial<Record<'memberId' | 'loanAmount' | 'termMonths' | 'purpose' | 'requestDate', string>>
+  >({});
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
+  const formId = useId();
+  const memberRef = useRef<HTMLSelectElement>(null);
+  const amountRef = useRef<HTMLInputElement>(null);
+  const termRef = useRef<HTMLInputElement>(null);
+  const purposeRef = useRef<HTMLTextAreaElement>(null);
+  const requestDateRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -478,13 +489,17 @@ function CreateRequestModal({
     const term = termMonths.trim();
     const cleanPurpose = purpose.trim();
 
+    const nextErrors: Partial<
+      Record<'memberId' | 'loanAmount' | 'termMonths' | 'purpose' | 'requestDate', string>
+    > = {};
     if (!memberId) {
-      setError('Choose the member requesting the loan.');
-      return;
+      nextErrors.memberId = 'Choose the member requesting the loan.';
     }
     if (!/^\d+(\.\d{1,2})?$/.test(amount) || Number(amount) <= 0) {
-      setError('Loan amount must be greater than zero with up to 2 decimal places.');
-      return;
+      nextErrors.loanAmount =
+        amount === ''
+          ? 'Enter the loan amount.'
+          : 'Loan amount must be greater than zero with up to 2 decimal places.';
     }
     if (
       !/^\d+$/.test(term) ||
@@ -492,15 +507,22 @@ function CreateRequestModal({
       Number(term) > 60 ||
       Number(term) % LOAN_INSTALLMENT_INTERVAL_MONTHS !== 0
     ) {
-      setError('Term must be a multiple of 5 months (5, 10, 15, ... up to 60).');
-      return;
+      nextErrors.termMonths = `Term must be a multiple of ${LOAN_INSTALLMENT_INTERVAL_MONTHS} months (5, 10, 15, ... up to 60).`;
     }
     if (!cleanPurpose) {
-      setError('Purpose is required.');
-      return;
+      nextErrors.purpose = 'Enter the purpose for this loan.';
     }
     if (!requestDate) {
-      setError('Request date is required.');
+      nextErrors.requestDate = 'Select the request date.';
+    }
+
+    setFieldErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) {
+      if (nextErrors.memberId) memberRef.current?.focus();
+      else if (nextErrors.loanAmount) amountRef.current?.focus();
+      else if (nextErrors.termMonths) termRef.current?.focus();
+      else if (nextErrors.purpose) purposeRef.current?.focus();
+      else if (nextErrors.requestDate) requestDateRef.current?.focus();
       return;
     }
 
@@ -534,7 +556,7 @@ function CreateRequestModal({
           {error}
         </div>
       ) : null}
-      <form className="stack" onSubmit={submit}>
+      <form className="stack" onSubmit={submit} noValidate>
         <div className="loan-request-requester-box">
           <div>
             <span className="loan-request-meta-label">Requester ID</span>
@@ -549,8 +571,14 @@ function CreateRequestModal({
         <label className="field">
           <span>Member *</span>
           <select
+            ref={memberRef}
             value={memberId}
-            onChange={(e) => setMemberId(e.target.value)}
+            onChange={(e) => {
+              setMemberId(e.target.value);
+              setFieldErrors((current) => ({ ...current, memberId: undefined }));
+            }}
+            aria-invalid={fieldErrors.memberId ? true : undefined}
+            aria-describedby={fieldErrors.memberId ? `${formId}-member-error` : undefined}
             required
             autoFocus
           >
@@ -563,58 +591,109 @@ function CreateRequestModal({
               </option>
             ))}
           </select>
+          {fieldErrors.memberId ? (
+            <span id={`${formId}-member-error`} className="field-error">
+              {fieldErrors.memberId}
+            </span>
+          ) : null}
         </label>
 
         <div className="field-row">
           <label className="field">
             <span>Loan amount (₱) *</span>
             <input
+              ref={amountRef}
               type="text"
               inputMode="decimal"
+              autoComplete="off"
               value={loanAmount}
-              onChange={(e) => setLoanAmount(e.target.value)}
+              onChange={(e) => {
+                setLoanAmount(e.target.value);
+                setFieldErrors((current) => ({ ...current, loanAmount: undefined }));
+              }}
               maxLength={20}
               placeholder="e.g. 5000"
+              aria-invalid={fieldErrors.loanAmount ? true : undefined}
+              aria-describedby={fieldErrors.loanAmount ? `${formId}-amount-error` : undefined}
               required
             />
+            {fieldErrors.loanAmount ? (
+              <span id={`${formId}-amount-error`} className="field-error">
+                {fieldErrors.loanAmount}
+              </span>
+            ) : null}
           </label>
           <label className="field">
             <span>Term (months) *</span>
             <input
-              type="number"
+              ref={termRef}
+              type="text"
               inputMode="numeric"
-              min={LOAN_INSTALLMENT_INTERVAL_MONTHS}
-              max="60"
-              step={LOAN_INSTALLMENT_INTERVAL_MONTHS}
+              pattern="[0-9]*"
+              autoComplete="off"
               value={termMonths}
-              onChange={(e) => setTermMonths(e.target.value)}
+              onChange={(e) => {
+                setTermMonths(e.target.value);
+                setFieldErrors((current) => ({ ...current, termMonths: undefined }));
+              }}
               placeholder="e.g. 10"
+              aria-invalid={fieldErrors.termMonths ? true : undefined}
+              aria-describedby={`${formId}-term-hint${fieldErrors.termMonths ? ` ${formId}-term-error` : ''}`}
               required
             />
-            <span className="muted">Multiple of 5 — payments due every 5 months.</span>
+            <span id={`${formId}-term-hint`} className="muted">
+              Multiple of 5 — payments due every 5 months.
+            </span>
+            {fieldErrors.termMonths ? (
+              <span id={`${formId}-term-error`} className="field-error">
+                {fieldErrors.termMonths}
+              </span>
+            ) : null}
           </label>
         </div>
 
         <label className="field">
           <span>Request date *</span>
           <input
+            ref={requestDateRef}
             type="date"
             value={requestDate}
-            onChange={(e) => setRequestDate(e.target.value)}
+            onChange={(e) => {
+              setRequestDate(e.target.value);
+              setFieldErrors((current) => ({ ...current, requestDate: undefined }));
+            }}
+            aria-invalid={fieldErrors.requestDate ? true : undefined}
+            aria-describedby={fieldErrors.requestDate ? `${formId}-date-error` : undefined}
             required
           />
+          {fieldErrors.requestDate ? (
+            <span id={`${formId}-date-error`} className="field-error">
+              {fieldErrors.requestDate}
+            </span>
+          ) : null}
         </label>
 
         <label className="field">
           <span>Purpose *</span>
           <textarea
+            ref={purposeRef}
             value={purpose}
-            onChange={(e) => setPurpose(e.target.value)}
+            onChange={(e) => {
+              setPurpose(e.target.value);
+              setFieldErrors((current) => ({ ...current, purpose: undefined }));
+            }}
             maxLength={300}
             rows={2}
             placeholder="Why does the member need this loan?"
+            aria-invalid={fieldErrors.purpose ? true : undefined}
+            aria-describedby={fieldErrors.purpose ? `${formId}-purpose-error` : undefined}
             required
           />
+          {fieldErrors.purpose ? (
+            <span id={`${formId}-purpose-error`} className="field-error">
+              {fieldErrors.purpose}
+            </span>
+          ) : null}
         </label>
 
         <label className="field">
@@ -632,12 +711,14 @@ function CreateRequestModal({
           <button
             type="button"
             className="btn btn-ghost"
-            onClick={onClose}
-            disabled={busy}
+            onClick={() => {
+              if (!busy) onClose();
+            }}
+            aria-disabled={busy}
           >
             Cancel
           </button>
-          <button type="submit" className="btn btn-primary" disabled={busy}>
+          <button type="submit" className="btn btn-primary" aria-disabled={busy}>
             {busy ? 'Submitting…' : 'Submit request'}
           </button>
         </div>
@@ -795,8 +876,11 @@ function DecisionModal({
 }) {
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [reasonError, setReasonError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
+  const reasonId = useId();
+  const reasonRef = useRef<HTMLTextAreaElement>(null);
 
   const approving = action === 'approve';
 
@@ -806,9 +890,11 @@ function DecisionModal({
     setError(null);
 
     if (!approving && !reason.trim()) {
-      setError('Rejection reason is required.');
+      setReasonError('Enter a reason for rejecting this request.');
+      reasonRef.current?.focus();
       return;
     }
+    setReasonError(null);
 
     submitting.current = true;
     setBusy(true);
@@ -843,7 +929,7 @@ function DecisionModal({
           {error}
         </div>
       ) : null}
-      <form className="stack" onSubmit={submit}>
+      <form className="stack" onSubmit={submit} noValidate>
         <div className="preview-box">
           <div className="loan-request-top">
             <div className="loan-request-main">
@@ -869,14 +955,25 @@ function DecisionModal({
           <label className="field">
             <span>Rejection reason *</span>
             <textarea
+              ref={reasonRef}
               value={reason}
-              onChange={(e) => setReason(e.target.value)}
+              onChange={(e) => {
+                setReason(e.target.value);
+                setReasonError(null);
+              }}
               maxLength={1000}
               rows={3}
               placeholder="Explain why this request is rejected"
-              required
+              aria-invalid={reasonError ? true : undefined}
+              aria-describedby={reasonError ? reasonId : undefined}
+              required={!approving}
               autoFocus
             />
+            {reasonError ? (
+              <span id={reasonId} className="field-error">
+                {reasonError}
+              </span>
+            ) : null}
           </label>
         )}
 
@@ -884,15 +981,17 @@ function DecisionModal({
           <button
             type="button"
             className="btn btn-ghost"
-            onClick={onClose}
-            disabled={busy}
+            onClick={() => {
+              if (!busy) onClose();
+            }}
+            aria-disabled={busy}
           >
             Cancel
           </button>
           <button
             type="submit"
             className={approving ? 'btn btn-primary' : 'btn btn-danger'}
-            disabled={busy}
+            aria-disabled={busy}
           >
             {busy
               ? approving

@@ -100,8 +100,10 @@ export default function MembersPage() {
           <button
             type="button"
             className="btn btn-ghost btn-sm"
-            disabled={loading}
-            onClick={() => void load()}
+            aria-disabled={loading}
+            onClick={() => {
+              if (!loading) void load();
+            }}
           >
             Retry
           </button>
@@ -183,24 +185,21 @@ export default function MembersPage() {
           <ul className="member-list" aria-busy={loading}>
           {members.map((m) => (
             <li key={m.id}>
-              <div
-                className="member-card"
-                role="button"
-                tabIndex={0}
-                onClick={() => openMember(m)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    openMember(m);
-                  }
-                }}
-              >
+              <div className="member-card member-card-interactive">
                 <div className="member-main">
                   <span className="m-no">{m.memberNo}</span>
-                  <h3>{m.fullName}</h3>
+                  <h3>
+                    <button
+                      type="button"
+                      className="member-card-open"
+                      onClick={() => openMember(m)}
+                    >
+                      {m.fullName}
+                    </button>
+                  </h3>
                   <p className="m-meta">
                     {m.phone ? (
-                      <a href={`tel:${m.phone}`} onClick={(e) => e.stopPropagation()}>
+                      <a className="member-phone-link" href={`tel:${m.phone}`}>
                         {m.phone}
                       </a>
                     ) : (

@@ -66,7 +66,7 @@ export default function InstallBanner() {
           <button
             type="button"
             className="btn btn-primary btn-sm"
-            disabled={installing}
+            aria-disabled={installing}
             onClick={() => void install()}
           >
             {installing ? 'Installing…' : 'Install app'}

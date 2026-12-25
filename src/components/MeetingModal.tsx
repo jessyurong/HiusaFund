@@ -142,16 +142,20 @@ export default function MeetingModal({ meeting, members, onClose, onSaved }: Pro
               <button
                 type="button"
                 className="btn btn-ghost btn-sm"
-                onClick={() => setAll('present')}
-                disabled={busy}
+                onClick={() => {
+                  if (!busy) setAll('present');
+                }}
+                aria-disabled={busy}
               >
                 Mark all present
               </button>
               <button
                 type="button"
                 className="btn btn-ghost btn-sm"
-                onClick={() => setAll('')}
-                disabled={busy}
+                onClick={() => {
+                  if (!busy) setAll('');
+                }}
+                aria-disabled={busy}
               >
                 Clear all
               </button>
@@ -199,7 +203,7 @@ export default function MeetingModal({ meeting, members, onClose, onSaved }: Pro
           </ul>
         )}
 
-        <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
+        <button type="submit" className="btn btn-primary btn-block" aria-disabled={busy}>
           {busy ? 'Saving…' : isEdit ? 'Save changes' : 'Save meeting'}
         </button>
       </form>

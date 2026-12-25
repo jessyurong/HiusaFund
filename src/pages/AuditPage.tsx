@@ -101,8 +101,10 @@ export default function AuditPage() {
           <button
             type="button"
             className="btn btn-ghost btn-sm"
-            disabled={loading}
-            onClick={() => void load()}
+            aria-disabled={loading}
+            onClick={() => {
+              if (!loading) void load();
+            }}
           >
             Retry
           </button>

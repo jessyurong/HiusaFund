@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, ApiError } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
@@ -301,17 +301,26 @@ function AccountFormModal({
   const [role, setRole] = useState<Role>(account?.role ?? 'treasurer');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
+  const formId = useId();
+  const passwordRef = useRef<HTMLInputElement>(null);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (submitting.current) return;
     setError(null);
     if (mode === 'create' && password.length < 8) {
-      setError('Password must be at least 8 characters.');
+      setPasswordError(
+        password.length === 0
+          ? 'Enter an initial password.'
+          : 'Password must be at least 8 characters.',
+      );
+      passwordRef.current?.focus();
       return;
     }
+    setPasswordError(null);
     submitting.current = true;
     setBusy(true);
     try {
@@ -412,19 +421,32 @@ function AccountFormModal({
           <label className="field">
             <span>Initial password *</span>
             <input
+              ref={passwordRef}
               type="password"
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                setPasswordError(null);
+              }}
               minLength={8}
               maxLength={200}
               autoComplete="new-password"
+              aria-invalid={passwordError ? true : undefined}
+              aria-describedby={`${formId}-password-hint${passwordError ? ` ${formId}-password-error` : ''}`}
               required
             />
-            <span className="muted">At least 8 characters. Share it securely with the officer.</span>
+            <span id={`${formId}-password-hint`} className="muted">
+              At least 8 characters. Share it securely with the officer.
+            </span>
+            {passwordError ? (
+              <span id={`${formId}-password-error`} className="field-error">
+                {passwordError}
+              </span>
+            ) : null}
           </label>
         ) : null}
 
-        <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
+        <button type="submit" className="btn btn-primary btn-block" aria-disabled={busy}>
           {busy ? 'Saving…' : mode === 'create' ? 'Create account' : 'Save changes'}
         </button>
       </form>
@@ -446,19 +468,37 @@ function ResetPasswordModal({
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<{ password?: string; confirm?: string }>({});
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
+  const formId = useId();
+  const passwordRef = useRef<HTMLInputElement>(null);
+  const confirmRef = useRef<HTMLInputElement>(null);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (submitting.current) return;
     setError(null);
+
+    const nextErrors: { password?: string; confirm?: string } = {};
     if (password.length < 8) {
-      setError('Password must be at least 8 characters.');
+      nextErrors.password =
+        password.length === 0
+          ? 'Enter a new password.'
+          : 'Password must be at least 8 characters.';
+    }
+    if (!confirm) {
+      nextErrors.confirm = 'Confirm the new password.';
+    } else if (password !== confirm) {
+      nextErrors.confirm = 'Passwords do not match.';
+    }
+    setFieldErrors(nextErrors);
+    if (nextErrors.password) {
+      passwordRef.current?.focus();
       return;
     }
-    if (password !== confirm) {
-      setError('Passwords do not match.');
+    if (nextErrors.confirm) {
+      confirmRef.current?.focus();
       return;
     }
     submitting.current = true;
@@ -484,7 +524,7 @@ function ResetPasswordModal({
           {error}
         </div>
       ) : null}
-      <form className="stack" onSubmit={submit}>
+      <form className="stack" onSubmit={submit} noValidate>
         <p className="muted">
           Existing signed-in sessions for this account will be signed out.
           {isSelf ? ' You will be signed out after resetting your own password.' : ''}
@@ -492,29 +532,51 @@ function ResetPasswordModal({
         <label className="field">
           <span>New password *</span>
           <input
+            ref={passwordRef}
             type="password"
             value={password}
-            onChange={(e) => setPassword(e.target.value)}
+            onChange={(e) => {
+              setPassword(e.target.value);
+              setFieldErrors((current) => ({ ...current, password: undefined }));
+            }}
             minLength={8}
             maxLength={200}
             autoComplete="new-password"
+            aria-invalid={fieldErrors.password ? true : undefined}
+            aria-describedby={fieldErrors.password ? `${formId}-new-password-error` : undefined}
             required
             autoFocus
           />
+          {fieldErrors.password ? (
+            <span id={`${formId}-new-password-error`} className="field-error">
+              {fieldErrors.password}
+            </span>
+          ) : null}
         </label>
         <label className="field">
           <span>Confirm new password *</span>
           <input
+            ref={confirmRef}
             type="password"
             value={confirm}
-            onChange={(e) => setConfirm(e.target.value)}
+            onChange={(e) => {
+              setConfirm(e.target.value);
+              setFieldErrors((current) => ({ ...current, confirm: undefined }));
+            }}
             minLength={8}
             maxLength={200}
             autoComplete="new-password"
+            aria-invalid={fieldErrors.confirm ? true : undefined}
+            aria-describedby={fieldErrors.confirm ? `${formId}-confirm-password-error` : undefined}
             required
           />
+          {fieldErrors.confirm ? (
+            <span id={`${formId}-confirm-password-error`} className="field-error">
+              {fieldErrors.confirm}
+            </span>
+          ) : null}
         </label>
-        <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
+        <button type="submit" className="btn btn-primary btn-block" aria-disabled={busy}>
           {busy ? 'Resetting…' : 'Reset password'}
         </button>
       </form>
@@ -575,12 +637,19 @@ function ToggleAccountModal({
           <button
             type="button"
             className={`btn ${deactivating ? 'btn-danger' : 'btn-primary'}`}
-            disabled={busy}
+            aria-disabled={busy}
             onClick={() => void submit()}
           >
             {busy ? 'Saving…' : deactivating ? 'Yes, deactivate' : 'Yes, activate'}
           </button>
-          <button type="button" className="btn btn-ghost" onClick={onClose} disabled={busy}>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => {
+              if (!busy) onClose();
+            }}
+            aria-disabled={busy}
+          >
             Cancel
           </button>
         </div>

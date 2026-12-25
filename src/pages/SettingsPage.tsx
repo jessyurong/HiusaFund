@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { formatDate, formatDateTime } from '../lib/format';
@@ -24,6 +24,13 @@ interface FormState {
   newMemberRequiredMeetings: string;
   note: string;
 }
+
+type SettingsFieldErrors = Partial<
+  Record<
+    'attendanceRequiredCount' | 'attendanceWindowSize' | 'newMemberRequiredMeetings' | 'monthlyDuesDueDay',
+    string
+  >
+>;
 
 function formFromSettings(s: Settings | null): FormState {
   return {
@@ -70,10 +77,16 @@ export default function SettingsPage() {
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>(() => formFromSettings(null));
   const [formError, setFormError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<SettingsFieldErrors>({});
   const [busy, setBusy] = useState(false);
   const [flash, setFlash] = useState<string | null>(null);
   const requestSeq = useRef(0);
   const submittingRef = useRef(false);
+  const formId = useId();
+  const requiredRef = useRef<HTMLInputElement>(null);
+  const windowRef = useRef<HTMLInputElement>(null);
+  const newMemberRef = useRef<HTMLInputElement>(null);
+  const dueDayRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
     const seq = ++requestSeq.current;
@@ -117,29 +130,47 @@ export default function SettingsPage() {
     if (submittingRef.current) return;
     setFormError(null);
 
+    const nextErrors: SettingsFieldErrors = {};
     const required = Number(form.attendanceRequiredCount);
     const windowSize = Number(form.attendanceWindowSize);
+    if (!Number.isInteger(required) || required < 1 || required > 24) {
+      nextErrors.attendanceRequiredCount = 'Enter a whole number from 1 to 24.';
+    }
+    if (!Number.isInteger(windowSize) || windowSize < 1 || windowSize > 24) {
+      nextErrors.attendanceWindowSize = 'Enter a whole number from 1 to 24.';
+    }
     if (
-      !Number.isInteger(required) ||
-      !Number.isInteger(windowSize) ||
-      required < 1 ||
-      windowSize < 1 ||
-      windowSize > 24 ||
+      !nextErrors.attendanceRequiredCount &&
+      !nextErrors.attendanceWindowSize &&
       required > windowSize
     ) {
-      setFormError(
-        'Attendance numbers must be whole numbers: the window must be 1 to 24 and the required count cannot exceed the window.',
-      );
-      return;
+      nextErrors.attendanceRequiredCount =
+        'Required meetings cannot exceed the number of meetings in the window.';
     }
     const dueDay = Number(form.monthlyDuesDueDay);
     if (!Number.isInteger(dueDay) || dueDay < 1 || dueDay > 28) {
-      setFormError('Monthly dues due day must be a whole number from 1 to 28.');
-      return;
+      nextErrors.monthlyDuesDueDay = 'Enter a whole number from 1 to 28.';
     }
     const newMemberMeetings = Number(form.newMemberRequiredMeetings);
     if (!Number.isInteger(newMemberMeetings) || newMemberMeetings < 0 || newMemberMeetings > 24) {
-      setFormError('New member required meetings must be a whole number from 0 to 24.');
+      nextErrors.newMemberRequiredMeetings = 'Enter a whole number from 0 to 24.';
+    }
+
+    setFieldErrors(nextErrors);
+    if (nextErrors.attendanceRequiredCount) {
+      requiredRef.current?.focus();
+      return;
+    }
+    if (nextErrors.attendanceWindowSize) {
+      windowRef.current?.focus();
+      return;
+    }
+    if (nextErrors.newMemberRequiredMeetings) {
+      newMemberRef.current?.focus();
+      return;
+    }
+    if (nextErrors.monthlyDuesDueDay) {
+      dueDayRef.current?.focus();
       return;
     }
 
@@ -204,8 +235,10 @@ export default function SettingsPage() {
           <button
             type="button"
             className="btn btn-ghost btn-sm"
-            disabled={loading}
-            onClick={() => void load()}
+            aria-disabled={loading}
+            onClick={() => {
+              if (!loading) void load();
+            }}
           >
             Retry
           </button>
@@ -343,28 +376,58 @@ export default function SettingsPage() {
             <label className="field">
               <span>Required attended meetings *</span>
               <input
+                ref={requiredRef}
                 type="number"
                 inputMode="numeric"
                 step="1"
                 min="1"
                 max="24"
                 value={form.attendanceRequiredCount}
-                onChange={(e) => update('attendanceRequiredCount', e.target.value)}
+                onChange={(e) => {
+                  update('attendanceRequiredCount', e.target.value);
+                  setFieldErrors((current) => ({ ...current, attendanceRequiredCount: undefined }));
+                }}
+                aria-invalid={fieldErrors.attendanceRequiredCount ? true : undefined}
+                aria-describedby={
+                  fieldErrors.attendanceRequiredCount
+                    ? `${formId}-attendance-required-error`
+                    : undefined
+                }
                 required
               />
+              {fieldErrors.attendanceRequiredCount ? (
+                <span id={`${formId}-attendance-required-error`} className="field-error">
+                  {fieldErrors.attendanceRequiredCount}
+                </span>
+              ) : null}
             </label>
             <label className="field">
               <span>Look at last N meetings *</span>
               <input
+                ref={windowRef}
                 type="number"
                 inputMode="numeric"
                 step="1"
                 min="1"
                 max="24"
                 value={form.attendanceWindowSize}
-                onChange={(e) => update('attendanceWindowSize', e.target.value)}
+                onChange={(e) => {
+                  update('attendanceWindowSize', e.target.value);
+                  setFieldErrors((current) => ({ ...current, attendanceWindowSize: undefined }));
+                }}
+                aria-invalid={fieldErrors.attendanceWindowSize ? true : undefined}
+                aria-describedby={
+                  fieldErrors.attendanceWindowSize
+                    ? `${formId}-attendance-window-error`
+                    : undefined
+                }
                 required
               />
+              {fieldErrors.attendanceWindowSize ? (
+                <span id={`${formId}-attendance-window-error`} className="field-error">
+                  {fieldErrors.attendanceWindowSize}
+                </span>
+              ) : null}
             </label>
           </div>
 
@@ -395,15 +458,33 @@ export default function SettingsPage() {
             <label className="field">
               <span>New member required meetings *</span>
               <input
+                ref={newMemberRef}
                 type="number"
                 inputMode="numeric"
                 step="1"
                 min="0"
                 max="24"
                 value={form.newMemberRequiredMeetings}
-                onChange={(e) => update('newMemberRequiredMeetings', e.target.value)}
+                onChange={(e) => {
+                  update('newMemberRequiredMeetings', e.target.value);
+                  setFieldErrors((current) => ({
+                    ...current,
+                    newMemberRequiredMeetings: undefined,
+                  }));
+                }}
+                aria-invalid={fieldErrors.newMemberRequiredMeetings ? true : undefined}
+                aria-describedby={
+                  fieldErrors.newMemberRequiredMeetings
+                    ? `${formId}-new-member-error`
+                    : undefined
+                }
                 required
               />
+              {fieldErrors.newMemberRequiredMeetings ? (
+                <span id={`${formId}-new-member-error`} className="field-error">
+                  {fieldErrors.newMemberRequiredMeetings}
+                </span>
+              ) : null}
             </label>
           </div>
 
@@ -458,15 +539,28 @@ export default function SettingsPage() {
             <label className="field">
               <span>Monthly dues due day (1–28) *</span>
               <input
+                ref={dueDayRef}
                 type="number"
                 inputMode="numeric"
                 step="1"
                 min="1"
                 max="28"
                 value={form.monthlyDuesDueDay}
-                onChange={(e) => update('monthlyDuesDueDay', e.target.value)}
+                onChange={(e) => {
+                  update('monthlyDuesDueDay', e.target.value);
+                  setFieldErrors((current) => ({ ...current, monthlyDuesDueDay: undefined }));
+                }}
+                aria-invalid={fieldErrors.monthlyDuesDueDay ? true : undefined}
+                aria-describedby={
+                  fieldErrors.monthlyDuesDueDay ? `${formId}-due-day-error` : undefined
+                }
                 required
               />
+              {fieldErrors.monthlyDuesDueDay ? (
+                <span id={`${formId}-due-day-error`} className="field-error">
+                  {fieldErrors.monthlyDuesDueDay}
+                </span>
+              ) : null}
             </label>
           </div>
 
@@ -481,7 +575,7 @@ export default function SettingsPage() {
             />
           </label>
 
-          <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
+          <button type="submit" className="btn btn-primary btn-block" aria-disabled={busy}>
             {busy ? 'Saving…' : 'Save new settings version'}
           </button>
         </form>
