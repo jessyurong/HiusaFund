@@ -701,11 +701,11 @@ export default function FinancesPage() {
   });
   const [opening, setOpening] = useState<OpeningBalance | null>(null);
 
-  const [showIncome, setShowIncome] = useState(false);
-  const [showExpense, setShowExpense] = useState(false);
-  const [showPatronage, setShowPatronage] = useState(false);
-  const [showCollectible, setShowCollectible] = useState(false);
-  const [showMonthlyDues, setShowMonthlyDues] = useState(false);
+  const [isIncomeModalOpen, setIsIncomeModalOpen] = useState(false);
+  const [isExpenseModalOpen, setIsExpenseModalOpen] = useState(false);
+  const [isPatronageModalOpen, setIsPatronageModalOpen] = useState(false);
+  const [isCollectibleModalOpen, setIsCollectibleModalOpen] = useState(false);
+  const [isMonthlyDuesModalOpen, setIsMonthlyDuesModalOpen] = useState(false);
   const [payTarget, setPayTarget] = useState<Collectible | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
 
@@ -763,11 +763,11 @@ export default function FinancesPage() {
   }, [loadAll]);
 
   const afterSaved = (message: string) => {
-    setShowIncome(false);
-    setShowExpense(false);
-    setShowPatronage(false);
-    setShowCollectible(false);
-    setShowMonthlyDues(false);
+    setIsIncomeModalOpen(false);
+    setIsExpenseModalOpen(false);
+    setIsPatronageModalOpen(false);
+    setIsCollectibleModalOpen(false);
+    setIsMonthlyDuesModalOpen(false);
     setPayTarget(null);
     setFlash(message);
     void loadAll();
@@ -878,7 +878,7 @@ export default function FinancesPage() {
                   <button
                     type="button"
                     className="btn btn-primary btn-sm"
-                    onClick={() => setShowIncome(true)}
+                    onClick={() => setIsIncomeModalOpen(true)}
                   >
                     Add income
                   </button>
@@ -925,7 +925,7 @@ export default function FinancesPage() {
                   <button
                     type="button"
                     className="btn btn-primary btn-sm"
-                    onClick={() => setShowExpense(true)}
+                    onClick={() => setIsExpenseModalOpen(true)}
                   >
                     Add expense
                   </button>
@@ -974,7 +974,7 @@ export default function FinancesPage() {
                   <button
                     type="button"
                     className="btn btn-primary btn-sm"
-                    onClick={() => setShowPatronage(true)}
+                    onClick={() => setIsPatronageModalOpen(true)}
                   >
                     Distribute patronage
                   </button>
@@ -1037,14 +1037,14 @@ export default function FinancesPage() {
                     <button
                       type="button"
                       className="btn btn-ghost btn-sm"
-                      onClick={() => setShowMonthlyDues(true)}
+                      onClick={() => setIsMonthlyDuesModalOpen(true)}
                     >
                       Charge monthly dues
                     </button>
                     <button
                       type="button"
                       className="btn btn-primary btn-sm"
-                      onClick={() => setShowCollectible(true)}
+                      onClick={() => setIsCollectibleModalOpen(true)}
                     >
                       Add collectible
                     </button>
@@ -1217,33 +1217,33 @@ export default function FinancesPage() {
         </>
       )}
 
-      {showIncome ? (
+      {isIncomeModalOpen ? (
         <ContributionModal
           members={members}
-          onClose={() => setShowIncome(false)}
+          onClose={() => setIsIncomeModalOpen(false)}
           onSaved={afterSaved}
         />
       ) : null}
-      {showExpense ? (
-        <ExpenseModal onClose={() => setShowExpense(false)} onSaved={afterSaved} />
+      {isExpenseModalOpen ? (
+        <ExpenseModal onClose={() => setIsExpenseModalOpen(false)} onSaved={afterSaved} />
       ) : null}
-      {showPatronage ? (
+      {isPatronageModalOpen ? (
         <PatronageModal
           members={members}
-          onClose={() => setShowPatronage(false)}
+          onClose={() => setIsPatronageModalOpen(false)}
           onSaved={afterSaved}
         />
       ) : null}
-      {showCollectible ? (
+      {isCollectibleModalOpen ? (
         <CollectibleModal
           members={members}
-          onClose={() => setShowCollectible(false)}
+          onClose={() => setIsCollectibleModalOpen(false)}
           onSaved={afterSaved}
         />
       ) : null}
-      {showMonthlyDues ? (
+      {isMonthlyDuesModalOpen ? (
         <MonthlyDuesModal
-          onClose={() => setShowMonthlyDues(false)}
+          onClose={() => setIsMonthlyDuesModalOpen(false)}
           onSaved={afterSaved}
         />
       ) : null}

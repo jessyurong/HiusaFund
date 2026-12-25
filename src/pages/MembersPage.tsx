@@ -22,14 +22,15 @@ export default function MembersPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
-  const [query, setQuery] = useState('');
+  // Debounced term sent to the API; the input keeps the raw keystrokes.
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [status, setStatus] = useState<StatusFilter>('');
   const [modal, setModal] = useState<ModalState>(null);
   const [flash, setFlash] = useState<string | null>(null);
 
   // debounce keystrokes before hitting the API
   useEffect(() => {
-    const t = setTimeout(() => setQuery(search.trim()), 300);
+    const t = setTimeout(() => setDebouncedSearch(search.trim()), 300);
     return () => clearTimeout(t);
   }, [search]);
 
@@ -45,7 +46,7 @@ export default function MembersPage() {
     setLoading(true);
     try {
       const qs = new URLSearchParams();
-      if (query) qs.set('search', query);
+      if (debouncedSearch) qs.set('search', debouncedSearch);
       if (status) qs.set('status', status);
       const data = await api<{ members: Member[] }>(`/api/members?${qs}`);
       if (seq !== requestSeq.current) return;
@@ -57,7 +58,7 @@ export default function MembersPage() {
     } finally {
       if (seq === requestSeq.current) setLoading(false);
     }
-  }, [query, status]);
+  }, [debouncedSearch, status]);
 
   useEffect(() => {
     void load();
@@ -149,14 +150,14 @@ export default function MembersPage() {
         </div>
       ) : error && members.length === 0 ? null : members.length === 0 ? (
         <div className="card empty">
-          <p>{query || status ? 'No members match your search or filter.' : 'No members yet.'}</p>
-          {query || status ? (
+          <p>{debouncedSearch || status ? 'No members match your search or filter.' : 'No members yet.'}</p>
+          {debouncedSearch || status ? (
             <button
               type="button"
               className="btn btn-primary"
               onClick={() => {
                 setSearch('');
-                setQuery('');
+                setDebouncedSearch('');
                 setStatus('');
               }}
             >

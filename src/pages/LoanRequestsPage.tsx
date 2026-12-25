@@ -82,7 +82,7 @@ function LoanRequestsWorkspace({ user }: { user: User }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
-  const [showCreate, setShowCreate] = useState(false);
+  const [isCreateRequestModalOpen, setIsCreateRequestModalOpen] = useState(false);
   const [detail, setDetail] = useState<LoanRequest | null>(null);
   const [decision, setDecision] = useState<{
     request: LoanRequest;
@@ -132,7 +132,7 @@ function LoanRequestsWorkspace({ user }: { user: User }) {
   }, [flash]);
 
   const onCreated = (request: LoanRequest) => {
-    setShowCreate(false);
+    setIsCreateRequestModalOpen(false);
     setFlash(`Loan request ${request.requestNo} submitted for approval.`);
     if (filter !== 'ALL') setFilter('ALL');
     notifyLoanRequestsChanged();
@@ -196,7 +196,7 @@ function LoanRequestsWorkspace({ user }: { user: User }) {
           <button
             type="button"
             className="btn btn-primary"
-            onClick={() => setShowCreate(true)}
+            onClick={() => setIsCreateRequestModalOpen(true)}
           >
             + Create request
           </button>
@@ -268,7 +268,7 @@ function LoanRequestsWorkspace({ user }: { user: User }) {
             <button
               type="button"
               className="btn btn-primary"
-              onClick={() => setShowCreate(true)}
+              onClick={() => setIsCreateRequestModalOpen(true)}
             >
               Create request
             </button>
@@ -395,10 +395,10 @@ function LoanRequestsWorkspace({ user }: { user: User }) {
         </>
       )}
 
-      {showCreate ? (
+      {isCreateRequestModalOpen ? (
         <CreateRequestModal
           user={user}
-          onClose={() => setShowCreate(false)}
+          onClose={() => setIsCreateRequestModalOpen(false)}
           onCreated={onCreated}
         />
       ) : null}

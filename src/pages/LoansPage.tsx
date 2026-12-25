@@ -45,8 +45,9 @@ export default function LoansPage() {
   });
 
   const [filter, setFilter] = useState<LoanFilter>('all');
+  // Debounced term sent to the API; the input keeps the raw keystrokes.
   const [search, setSearch] = useState('');
-  const [query, setQuery] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [summaryLoaded, setSummaryLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -54,14 +55,14 @@ export default function LoansPage() {
   const [flash, setFlash] = useState<string | null>(null);
   const requestSeq = useRef(0);
 
-  const [showNewLoan, setShowNewLoan] = useState(false);
-  const [showContribution, setShowContribution] = useState(false);
+  const [isNewLoanModalOpen, setIsNewLoanModalOpen] = useState(false);
+  const [isContributionModalOpen, setIsContributionModalOpen] = useState(false);
   const [detailLoanId, setDetailLoanId] = useState<string | null>(null);
   const [payingLoan, setPayingLoan] = useState<Loan | null>(null);
   const [receipt, setReceipt] = useState<PaymentReceipt | null>(null);
 
   useEffect(() => {
-    const t = setTimeout(() => setQuery(search.trim()), 300);
+    const t = setTimeout(() => setDebouncedSearch(search.trim()), 300);
     return () => clearTimeout(t);
   }, [search]);
 
@@ -76,7 +77,7 @@ export default function LoansPage() {
     setLoading(true);
     try {
       const qs = new URLSearchParams();
-      if (query) qs.set('search', query);
+      if (debouncedSearch) qs.set('search', debouncedSearch);
       if (filter === 'active' || filter === 'fully_paid') qs.set('status', filter);
       if (filter === 'overdue') qs.set('overdue', '1');
       const data = await api<{
@@ -96,7 +97,7 @@ export default function LoansPage() {
     } finally {
       if (seq === requestSeq.current) setLoading(false);
     }
-  }, [query, filter]);
+  }, [debouncedSearch, filter]);
 
   const loadMembers = useCallback(async () => {
     if (!canWrite) return;
@@ -157,14 +158,14 @@ export default function LoansPage() {
             <button
               type="button"
               className="btn btn-ghost"
-              onClick={() => setShowContribution(true)}
+              onClick={() => setIsContributionModalOpen(true)}
             >
               + Add funds
             </button>
             <button
               type="button"
               className="btn btn-primary"
-              onClick={() => setShowNewLoan(true)}
+              onClick={() => setIsNewLoanModalOpen(true)}
             >
               + New loan
             </button>
@@ -274,17 +275,17 @@ export default function LoansPage() {
       ) : error && loans.length === 0 ? null : loans.length === 0 ? (
         <div className="card empty">
           <p>
-            {query || filter !== 'all'
+            {debouncedSearch || filter !== 'all'
               ? 'No loans match your search or filter.'
               : 'No loans issued yet.'}
           </p>
-          {query || filter !== 'all' ? (
+          {debouncedSearch || filter !== 'all' ? (
             <button
               type="button"
               className="btn btn-primary"
               onClick={() => {
                 setSearch('');
-                setQuery('');
+                setDebouncedSearch('');
                 setFilter('all');
               }}
             >
@@ -364,27 +365,27 @@ export default function LoansPage() {
         </>
       )}
 
-      {showContribution ? (
+      {isContributionModalOpen ? (
         <ContributionModal
           members={members}
-          onClose={() => setShowContribution(false)}
+          onClose={() => setIsContributionModalOpen(false)}
           onSaved={(message) => {
-            setShowContribution(false);
+            setIsContributionModalOpen(false);
             setFlash(message);
             void loadLoans();
           }}
         />
       ) : null}
 
-      {showNewLoan ? (
+      {isNewLoanModalOpen ? (
         <NewLoanModal
           members={members}
           settings={settings}
           availableFundsCentavos={summary.availableFundsCentavos}
           approvedRequests={approvedRequests}
-          onClose={() => setShowNewLoan(false)}
+          onClose={() => setIsNewLoanModalOpen(false)}
           onSaved={(_loan, message) => {
-            setShowNewLoan(false);
+            setIsNewLoanModalOpen(false);
             setFlash(message);
             void loadLoans();
             void loadApprovedRequests();

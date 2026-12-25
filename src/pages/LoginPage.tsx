@@ -12,7 +12,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
+  const [isPasswordVisible, setIsPasswordVisible] = useState(false);
 
   if (loading) return <Spinner full />;
   if (user) return <Navigate to="/" replace />;
@@ -70,7 +70,7 @@ export default function LoginPage() {
           <span>Password</span>
           <div className="password-input">
             <input
-              type={showPassword ? 'text' : 'password'}
+              type={isPasswordVisible ? 'text' : 'password'}
               autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -79,11 +79,11 @@ export default function LoginPage() {
             <button
               type="button"
               className="password-toggle"
-              onClick={() => setShowPassword((value) => !value)}
-              aria-label={showPassword ? 'Hide password' : 'Show password'}
-              aria-pressed={showPassword}
+              onClick={() => setIsPasswordVisible((value) => !value)}
+              aria-label={isPasswordVisible ? 'Hide password' : 'Show password'}
+              aria-pressed={isPasswordVisible}
             >
-              {showPassword ? 'Hide' : 'Show'}
+              {isPasswordVisible ? 'Hide' : 'Show'}
             </button>
           </div>
         </label>
