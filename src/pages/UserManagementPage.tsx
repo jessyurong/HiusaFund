@@ -67,7 +67,7 @@ export default function UserManagementPage() {
       setError(null);
     } catch (err) {
       if (seq !== requestSeq.current) return;
-      setError(errorText(err, 'Failed to load staff accounts.'));
+      setError(errorText(err, 'Unable to load staff accounts. Check your connection and try again.'));
     } finally {
       if (seq === requestSeq.current) setLoading(false);
     }

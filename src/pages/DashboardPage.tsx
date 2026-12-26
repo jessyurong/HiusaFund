@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { canManageFinances } from '../../api/_shared/domain';
 import { formatCentavos } from '../../api/_shared/money';
 import { manilaToday } from '../../api/_shared/dates';
+import { formatDate } from '../lib/format';
 import type { ReportsResponse } from '../../api/_shared/reports';
 import Spinner from '../components/Spinner';
 
@@ -53,7 +54,11 @@ export default function DashboardPage() {
         }
       } catch (err) {
         if (!cancelled) {
-          setError(err instanceof ApiError ? err.message : 'Failed to load dashboard.');
+          setError(
+            err instanceof ApiError
+              ? err.message
+              : 'Unable to load the dashboard. Check your connection and try again.',
+          );
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -68,7 +73,7 @@ export default function DashboardPage() {
       <div className="page">
         <div className="page-head">
           <h1>Dashboard</h1>
-          <p className="page-sub">Loading key figures…</p>
+          <p className="page-sub">Loading fund figures…</p>
         </div>
         <div className="card center dashboard-loading" aria-busy="true">
           <Spinner label="Loading dashboard" />
@@ -84,7 +89,7 @@ export default function DashboardPage() {
           <h1>Dashboard</h1>
         </div>
         <div className="banner banner-error" role="alert">
-          {error ?? 'Could not load dashboard data.'}
+          {error ?? 'Unable to load the dashboard. Try again.'}
           <button
             type="button"
             className="btn btn-ghost btn-sm"
@@ -108,7 +113,7 @@ export default function DashboardPage() {
         <div>
           <h1>Dashboard</h1>
           <p className="page-sub">
-            Paper-aligned financial snapshot — period {monthStart} to {today}
+            Fund position and this period’s results · {formatDate(monthStart)} – {formatDate(today)}
           </p>
         </div>
       </div>
@@ -124,7 +129,7 @@ export default function DashboardPage() {
           </p>
         </div>
         <span className={`stamp ${pos.balanced ? '' : 'stamp-bad'}`}>
-          {pos.balanced ? 'Books balanced' : 'Check books'}
+          {pos.balanced ? 'Books balanced' : 'Books off balance'}
         </span>
       </section>
 
@@ -154,7 +159,7 @@ export default function DashboardPage() {
         <section className="card dashboard-card" aria-labelledby="period-results-heading">
           <div className="card-head">
             <h2 id="period-results-heading">This period</h2>
-            <span className="card-meta">{monthStart} – {today}</span>
+            <span className="card-meta">{formatDate(monthStart)} – {formatDate(today)}</span>
           </div>
           <dl className="kv dashboard-kv">
             <div className="kv-row">
@@ -186,7 +191,7 @@ export default function DashboardPage() {
         <section className="card dashboard-card" aria-labelledby="capital-heading">
           <div className="card-head">
             <h2 id="capital-heading">Capital &amp; position</h2>
-            <span className="card-meta">as of {today}</span>
+            <span className="card-meta">as of {formatDate(today)}</span>
           </div>
           <dl className="kv dashboard-kv">
             <div className="kv-row">
@@ -211,7 +216,7 @@ export default function DashboardPage() {
               <dt>Books balanced</dt>
               <dd>
                 <span className={`pill ${pos.balanced ? 'pill-green' : 'pill-red'}`}>
-                  {pos.balanced ? 'YES' : 'NO'}
+                  {pos.balanced ? 'Yes' : 'No'}
                 </span>
               </dd>
             </div>

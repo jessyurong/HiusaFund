@@ -49,7 +49,7 @@ export default function AttendancePage() {
       setError(null);
     } catch (err) {
       if (seq !== requestSeq.current) return;
-      setError(err instanceof ApiError ? err.message : 'Could not load meeting attendance.');
+      setError(err instanceof ApiError ? err.message : 'Unable to load meeting attendance. Check your connection and try again.');
     } finally {
       if (seq === requestSeq.current) setLoading(false);
     }
@@ -65,7 +65,7 @@ export default function AttendancePage() {
       setMembersError(null);
     } catch (err) {
       if (seq !== membersSeq.current) return;
-      setMembersError(err instanceof ApiError ? err.message : 'Could not load members.');
+      setMembersError(err instanceof ApiError ? err.message : 'Unable to load members. Check your connection and try again.');
     } finally {
       if (seq === membersSeq.current) setMembersLoading(false);
     }
@@ -90,7 +90,7 @@ export default function AttendancePage() {
             {loading && meetings.length === 0
               ? 'Loading…'
               : error && meetings.length === 0
-                ? 'Could not load attendance'
+                ? 'Unable to load attendance'
                 : `${meetings.length} meeting${meetings.length === 1 ? '' : 's'} recorded`}
           </p>
         </div>

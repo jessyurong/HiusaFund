@@ -93,7 +93,7 @@ export default function LoansPage() {
       setError(null);
     } catch (err) {
       if (seq !== requestSeq.current) return;
-      setError(err instanceof ApiError ? err.message : 'Failed to load loans.');
+      setError(err instanceof ApiError ? err.message : 'Unable to load loans. Check your connection and try again.');
     } finally {
       if (seq === requestSeq.current) setLoading(false);
     }
@@ -108,7 +108,7 @@ export default function LoansPage() {
       setMembersError(null);
     } catch (err) {
       setMembersError(
-        err instanceof ApiError ? err.message : 'Could not load active members. Please try again.',
+        err instanceof ApiError ? err.message : 'Unable to load active members. Try again.',
       );
     }
   }, [canWrite]);
@@ -149,7 +149,7 @@ export default function LoansPage() {
             {loading && loans.length === 0
               ? 'Loading…'
               : error && loans.length === 0
-                ? 'Could not load loans'
+                ? 'Unable to load loans'
                 : `${loans.length} loan${loans.length === 1 ? '' : 's'}`}
           </p>
         </div>

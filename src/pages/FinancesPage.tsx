@@ -993,7 +993,7 @@ export default function FinancesPage() {
       setError(null);
     } catch (err) {
       if (seq !== requestSeq.current) return;
-      setError(errorMessage(err, 'Failed to load finances. Please try again.'));
+      setError(errorMessage(err, 'Unable to load finances. Check your connection and try again.'));
     } finally {
       if (seq === requestSeq.current) setLoading(false);
     }

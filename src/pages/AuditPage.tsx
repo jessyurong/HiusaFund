@@ -40,7 +40,9 @@ export default function AuditPage() {
       setError(null);
     } catch (err) {
       if (seq !== requestSeq.current) return;
-      setError(err instanceof ApiError ? err.message : 'Failed to load the audit trail.');
+      setError(
+        err instanceof ApiError ? err.message : 'Unable to load the audit trail. Try again.',
+      );
     } finally {
       if (seq === requestSeq.current) setLoading(false);
     }
@@ -61,7 +63,7 @@ export default function AuditPage() {
                 ? 'Refreshing…'
                 : 'Loading…'
               : error && entries.length === 0
-                ? 'Could not load the audit trail'
+                ? 'Unable to load the audit trail'
                 : `${total} record${total === 1 ? '' : 's'} — who did what, and when`}
           </p>
         </div>
@@ -79,7 +81,7 @@ export default function AuditPage() {
               { value: 'fund', label: 'Opening' },
               { value: 'meeting', label: 'Attendance' },
               { value: 'settings', label: 'Settings' },
-              { value: 'loan_request', label: 'Load requests' },
+              { value: 'loan_request', label: 'Loan requests' },
               { value: 'user', label: 'Accounts / sign-ins' },
             ] as const
           ).map((f) => (

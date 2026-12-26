@@ -105,7 +105,7 @@ export default function SettingsPage() {
       setError(null);
     } catch (err) {
       if (seq !== requestSeq.current) return;
-      setError(err instanceof ApiError ? err.message : 'Could not load settings.');
+      setError(err instanceof ApiError ? err.message : 'Unable to load settings. Check your connection and try again.');
     } finally {
       if (seq === requestSeq.current) setLoading(false);
     }
@@ -217,7 +217,7 @@ export default function SettingsPage() {
             {loading && !settings
               ? 'Loading…'
               : error && !settings
-                ? 'Could not load settings'
+                ? 'Unable to load settings'
                 : `Current version as of ${formatDate(asOfDate)} · changes apply from the effective date forward`}
           </p>
         </div>

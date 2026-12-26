@@ -84,14 +84,14 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { to: '/finances', label: 'Finances', icon: 'finances' },
       { to: '/loans', label: 'Loans', icon: 'loans' },
-      { to: '/loan-requests', label: 'Loan Requests', icon: 'loan-requests' },
+      { to: '/loan-requests', label: 'Loan requests', icon: 'loan-requests' },
     ],
   },
   {
     label: 'Reports & oversight',
     items: [
       { to: '/reports', label: 'Reports', icon: 'reports' },
-      { to: '/audit', label: 'Audit log', icon: 'audit' },
+      { to: '/audit', label: 'Audit trail', icon: 'audit' },
     ],
   },
   {
@@ -109,7 +109,7 @@ function NavIcon({ name }: { name: NavIconName }) {
     viewBox: '0 0 24 24',
     fill: 'none',
     stroke: 'currentColor',
-    strokeWidth: 2,
+    strokeWidth: 1.5,
     strokeLinecap: 'round' as const,
     strokeLinejoin: 'round' as const,
     'aria-hidden': true,
@@ -320,7 +320,7 @@ export default function Layout({ children }: { children: ReactNode }) {
       await logout();
     } catch (err) {
       setSignOutError(
-        err instanceof ApiError ? err.message : 'Could not sign out. Please try again.',
+        err instanceof ApiError ? err.message : 'Unable to sign out. Try again.',
       );
     } finally {
       setSigningOut(false);
@@ -361,7 +361,7 @@ export default function Layout({ children }: { children: ReactNode }) {
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
-              strokeWidth="2"
+              strokeWidth="1.5"
               strokeLinecap="round"
               aria-hidden
             >
@@ -451,7 +451,7 @@ export default function Layout({ children }: { children: ReactNode }) {
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
-              strokeWidth="2"
+              strokeWidth="1.5"
               strokeLinecap="round"
               aria-hidden
             >

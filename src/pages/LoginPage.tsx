@@ -30,7 +30,7 @@ export default function LoginPage() {
       await login(username.trim(), password);
       navigate('/', { replace: true });
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Sign-in failed. Please try again.');
+      setError(err instanceof ApiError ? err.message : 'Unable to sign in. Check your username and password and try again.');
     } finally {
       setBusy(false);
     }

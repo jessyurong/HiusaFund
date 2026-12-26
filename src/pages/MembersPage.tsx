@@ -54,7 +54,7 @@ export default function MembersPage() {
       setError(null);
     } catch (err) {
       if (seq !== requestSeq.current) return;
-      setError(err instanceof ApiError ? err.message : 'Failed to load members.');
+      setError(err instanceof ApiError ? err.message : 'Unable to load members. Check your connection and try again.');
     } finally {
       if (seq === requestSeq.current) setLoading(false);
     }
@@ -77,7 +77,7 @@ export default function MembersPage() {
             {loading && members.length === 0
               ? 'Loading…'
               : error && members.length === 0
-                ? 'Could not load members'
+                ? 'Unable to load members'
                 : `${members.length} member${members.length === 1 ? '' : 's'}`}
           </p>
         </div>

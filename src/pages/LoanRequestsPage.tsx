@@ -105,7 +105,7 @@ function LoanRequestsWorkspace({ user }: { user: User }) {
       setError(null);
     } catch (err) {
       if (seq !== requestSeq.current) return;
-      setError(errorText(err, 'Failed to load loan requests.'));
+      setError(errorText(err, 'Unable to load loan requests. Check your connection and try again.'));
     } finally {
       if (seq === requestSeq.current) setLoading(false);
     }
@@ -186,7 +186,7 @@ function LoanRequestsWorkspace({ user }: { user: User }) {
             {loading && requests.length === 0
               ? 'Loading…'
               : error && requests.length === 0
-                ? 'Could not load loan requests'
+                ? 'Unable to load loan requests'
                 : `${requests.length} request${requests.length === 1 ? '' : 's'} — ${
                     canReview ? 'all officer requests' : 'your own requests'
                   }`}
@@ -473,7 +473,7 @@ function CreateRequestModal({
         if (!cancelled) setMembers(data.members);
       })
       .catch((err) => {
-        if (!cancelled) setMembersError(errorText(err, 'Could not load members.'));
+        if (!cancelled) setMembersError(errorText(err, 'Unable to load members. Check your connection and try again.'));
       });
     return () => {
       cancelled = true;
@@ -910,7 +910,7 @@ function DecisionModal({
       setError(
         errorText(
           err,
-          approving ? 'Could not approve the loan request.' : 'Could not reject the loan request.',
+          approving ? 'Unable to approve the loan request.' : 'Unable to reject the loan request.',
         ),
       );
     } finally {

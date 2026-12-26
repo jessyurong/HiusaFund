@@ -89,7 +89,7 @@ function AboutIcon({ name }: { name: (typeof FEATURES)[number]['icon'] }) {
     viewBox: '0 0 24 24',
     fill: 'none',
     stroke: 'currentColor',
-    strokeWidth: 2.5,
+    strokeWidth: 1.5,
     strokeLinecap: 'round' as const,
     strokeLinejoin: 'round' as const,
     'aria-hidden': true,
@@ -148,7 +148,7 @@ export default function AboutPage() {
   return (
     <div className="page about-page">
       <section className="card about-hero" aria-labelledby="about-title">
-        <div className="about-logo about-reveal about-reveal-1">
+        <div className="about-logo">
           <img
             src="/hiusafund-logo.png"
             alt="Hiusa Fund — Hiusa sa pag-uswag"
@@ -156,8 +156,7 @@ export default function AboutPage() {
             height={230}
           />
         </div>
-        <div className="about-hero-copy about-reveal about-reveal-2">
-          <span className="about-eyebrow">Purok livelihood fund</span>
+        <div className="about-hero-copy">
           <h1 id="about-title">HiusaFund</h1>
           <p className="about-tagline">Hiusa sa pag-uswag</p>
           <p className="about-lead">
@@ -165,22 +164,22 @@ export default function AboutPage() {
             contribution, loan, payment, and peso in one shared ledger.
           </p>
           <ul className="about-meta" aria-label="At a glance">
-            <li className="pill pill-teal">Community fund</li>
+            <li className="pill pill-teal">Purok livelihood fund</li>
             <li className="pill pill-blue">Role-based access</li>
             <li className="pill pill-green">Installable PWA</li>
           </ul>
         </div>
-        <div className="about-actions about-reveal about-reveal-3">
+        <div className="about-actions">
           <Link className="btn btn-primary" to="/">
-            Go to Dashboard
+            Open dashboard
           </Link>
           <Link className="btn btn-ghost" to="/settings">
-            Open Settings
+            Open settings
           </Link>
         </div>
       </section>
 
-      <section className="card about-section about-reveal about-reveal-4" aria-labelledby="purpose-heading">
+      <section className="card about-section" aria-labelledby="purpose-heading">
         <div className="about-section-head">
           <h2 id="purpose-heading">Purpose</h2>
           <span className="card-meta">Why HiusaFund exists</span>
@@ -199,7 +198,7 @@ export default function AboutPage() {
         </div>
       </section>
 
-      <section className="card about-section about-reveal about-reveal-5" aria-labelledby="howto-heading">
+      <section className="card about-section" aria-labelledby="howto-heading">
         <div className="about-section-head">
           <h2 id="howto-heading">How to use</h2>
           <span className="card-meta">Five everyday steps</span>
@@ -219,7 +218,7 @@ export default function AboutPage() {
         </ol>
       </section>
 
-      <section className="card about-section about-reveal about-reveal-6" aria-labelledby="features-heading">
+      <section className="card about-section" aria-labelledby="features-heading">
         <div className="about-section-head">
           <h2 id="features-heading">Key features</h2>
           <span className="card-meta">Everything in one place</span>
@@ -239,7 +238,7 @@ export default function AboutPage() {
         </div>
       </section>
 
-      <section className="card about-section about-reveal about-reveal-6" aria-labelledby="roles-heading">
+      <section className="card about-section" aria-labelledby="roles-heading">
         <div className="about-section-head">
           <h2 id="roles-heading">Who does what</h2>
           <span className="card-meta">Staff roles</span>

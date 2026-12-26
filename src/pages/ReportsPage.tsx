@@ -123,7 +123,7 @@ export default function ReportsPage() {
     } catch (err) {
       if (seq !== reportSeq.current) return;
       setError(
-        err instanceof ApiError ? err.message : 'Failed to load the report. Please try again.',
+        err instanceof ApiError ? err.message : 'Unable to load the report. Check your connection and try again.',
       );
     } finally {
       if (seq === reportSeq.current) setLoading(false);
@@ -147,7 +147,7 @@ export default function ReportsPage() {
       const data = await api<{ members: Member[] }>('/api/members?limit=200');
       setMembers(data.members);
     } catch (err) {
-      setMembersError(err instanceof ApiError ? err.message : 'Could not load members.');
+      setMembersError(err instanceof ApiError ? err.message : 'Unable to load members. Check your connection and try again.');
     }
   }, []);
 
@@ -175,7 +175,7 @@ export default function ReportsPage() {
       if (seq !== statementSeq.current) return;
       setStatement(null);
       setStatementError(
-        err instanceof ApiError ? err.message : 'Failed to load the member statement.',
+        err instanceof ApiError ? err.message : 'Unable to load the member statement. Check your connection and try again.',
       );
     } finally {
       if (seq === statementSeq.current) setStatementLoading(false);
@@ -201,7 +201,7 @@ export default function ReportsPage() {
       setExportError(
         err instanceof ApiError
           ? err.message
-          : 'Could not generate the export. Please try again.',
+          : 'Unable to generate the export. Try again.',
       );
     } finally {
       setExporting(null);
